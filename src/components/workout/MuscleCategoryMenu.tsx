@@ -6,6 +6,7 @@ import {
   MODEL_PICTURES
 } from '../../data/fitnessModelPictures';
 import { EXERCISE_DATABASE } from '../../data/exercises';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 import {
   Play,
   Sparkles,
@@ -689,12 +690,8 @@ export const MuscleCategoryMenu: React.FC<MuscleCategoryMenuProps> = ({
                         >
                           {videoSrc ? (
                             <>
-                              <video
+                              <OptimizedExerciseVideo
                                 src={videoSrc}
-                                autoPlay
-                                loop
-                                muted
-                                playsInline
                                 className="w-full h-full object-cover"
                               />
                               <div className="absolute inset-0 bg-black/30 group-hover/thumb:bg-black/10 transition-colors flex items-center justify-center">
@@ -849,13 +846,10 @@ export const MuscleCategoryMenu: React.FC<MuscleCategoryMenuProps> = ({
               </button>
             </div>
             <div className="relative aspect-video rounded-xl overflow-hidden bg-black border border-zinc-800">
-              <video
+              <OptimizedExerciseVideo
                 src={inspectVideoItem.videoSrc}
-                autoPlay
-                loop
-                muted
-                playsInline
                 controls
+                priority
                 className="w-full h-full object-contain"
               />
             </div>

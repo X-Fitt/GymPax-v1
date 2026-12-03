@@ -629,7 +629,7 @@ export const RewardsModal: React.FC<RewardsModalProps> = ({
                         <span>Pro Members</span>
                       </span>
                       <p className="text-[10px] text-zinc-300 leading-snug">
-                        <strong className="text-amber-300">Unlimited freezes</strong> for a <strong className="text-zinc-100">2-month period</strong> with zero daily point loss while away.
+                        <strong className="text-amber-300">Unlimited freezes</strong> for a <strong className="text-zinc-100">2-month period</strong> with zero daily point loss (<span className="font-mono text-zinc-100">$2.99/month</span>, <span className="font-mono text-amber-300">$22.99/year · 35% savings</span>, or <span className="font-mono text-zinc-100">$69.99 lifetime</span>).
                       </p>
                     </div>
                   </div>

@@ -37,6 +37,7 @@ export interface AthleteDetailModalProps {
   isOwnProfile?: boolean;
   userProfile?: UserProfile | null;
   onUpdateBio?: (newBio: string) => void;
+  onUpdateFullProfile?: (updated: UserProfile) => void;
   rewardsProfile?: RewardsProfile;
 }
 
@@ -52,6 +53,7 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
   isOwnProfile = false,
   userProfile,
   onUpdateBio,
+  onUpdateFullProfile,
   rewardsProfile
 }) => {
   if (!athlete) return null;
@@ -59,6 +61,43 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
   const [isEditingBio, setIsEditingBio] = useState<boolean>(false);
   const [bioInput, setBioInput] = useState<string>(
     isOwnProfile ? (userProfile?.bio || athlete.bio || '') : athlete.bio
+  );
+  const [taglineInput, setTaglineInput] = useState<string>(
+    isOwnProfile ? (userProfile?.tagline || athlete.tagline || '') : (athlete.tagline || '')
+  );
+  const [locationInput, setLocationInput] = useState<string>(
+    isOwnProfile ? (userProfile?.cityOrTown || userProfile?.homeTownAddress || athlete.area || '') : athlete.area
+  );
+  const [gymNameInput, setGymNameInput] = useState<string>(
+    isOwnProfile ? (userProfile?.gymName || athlete.gymName || '') : athlete.gymName
+  );
+  const [trainingStyleInput, setTrainingStyleInput] = useState<string>(
+    isOwnProfile
+      ? (userProfile?.trainingStyle || athlete.trainingStyle || 'Bodybuilding & Hypertrophy')
+      : (athlete.trainingStyle || 'Bodybuilding & Hypertrophy')
+  );
+  const [splitInput, setSplitInput] = useState<string>(
+    isOwnProfile
+      ? (userProfile?.workoutSplit || athlete.workoutSplit || 'Push / Pull / Legs')
+      : (athlete.workoutSplit || 'Push / Pull / Legs')
+  );
+  const [preferredTimeInput, setPreferredTimeInput] = useState<string>(
+    isOwnProfile
+      ? (userProfile?.preferredWorkoutTime || athlete.preferredWorkoutTime || 'Evening Crew (5:00 PM – 8:00 PM)')
+      : (athlete.preferredWorkoutTime || 'Evening Crew (5:00 PM – 8:00 PM)')
+  );
+  const [buddyStatusInput, setBuddyStatusInput] = useState<string>(
+    isOwnProfile
+      ? (userProfile?.trainingBuddyStatus || athlete.trainingBuddyStatus || 'Open to Gym Buddies & Spotters')
+      : (athlete.trainingBuddyStatus || 'Open to Gym Buddies & Spotters')
+  );
+  const [favoriteLiftsInput, setFavoriteLiftsInput] = useState<string>(
+    isOwnProfile
+      ? (userProfile?.favoriteLifts || athlete.favoriteLifts || '')
+      : (athlete.favoriteLifts || '')
+  );
+  const [instagramInput, setInstagramInput] = useState<string>(
+    isOwnProfile ? (userProfile?.instagramHandle || athlete.instagramHandle || '') : (athlete.instagramHandle || '')
   );
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const [saveSuccessNotice, setSaveSuccessNotice] = useState<boolean>(false);
@@ -70,11 +109,36 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
     athlete.level.toLowerCase().includes(userLevel.toLowerCase());
 
   const handleSaveBio = () => {
-    const trimmed = bioInput.trim();
-    if (onUpdateBio) {
-      onUpdateBio(trimmed);
+    const trimmedBio = bioInput.trim();
+    if (onUpdateFullProfile && userProfile) {
+      const updated: UserProfile = {
+        ...userProfile,
+        bio: trimmedBio,
+        tagline: taglineInput.trim(),
+        cityOrTown: locationInput.trim(),
+        homeTownAddress: locationInput.trim() || userProfile.homeTownAddress,
+        gymName: gymNameInput.trim(),
+        trainingStyle: trainingStyleInput.trim(),
+        workoutSplit: splitInput.trim(),
+        preferredWorkoutTime: preferredTimeInput.trim(),
+        trainingBuddyStatus: buddyStatusInput.trim(),
+        favoriteLifts: favoriteLiftsInput.trim(),
+        instagramHandle: instagramInput.trim().replace(/^@/, '')
+      };
+      onUpdateFullProfile(updated);
+    } else if (onUpdateBio) {
+      onUpdateBio(trimmedBio);
     }
-    athlete.bio = trimmed;
+    athlete.bio = trimmedBio;
+    athlete.tagline = taglineInput.trim();
+    athlete.area = locationInput.trim() || athlete.area;
+    athlete.gymName = gymNameInput.trim() || athlete.gymName;
+    athlete.trainingStyle = trainingStyleInput.trim();
+    athlete.workoutSplit = splitInput.trim();
+    athlete.preferredWorkoutTime = preferredTimeInput.trim();
+    athlete.trainingBuddyStatus = buddyStatusInput.trim();
+    athlete.favoriteLifts = favoriteLiftsInput.trim();
+    athlete.instagramHandle = instagramInput.trim().replace(/^@/, '');
     setIsEditingBio(false);
     setSaveSuccessNotice(true);
     setTimeout(() => setSaveSuccessNotice(false), 2500);
@@ -291,12 +355,12 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
             </div>
           )}
 
-          {/* SECTION 1: Bio & Goals (with Edit Bio option for user) */}
-          <div className="space-y-2">
+          {/* SECTION 1: Bio, Location & Social Identity (with Edit Profile option for user) */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5 font-mono">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isOwnProfile ? 'Your Bio' : 'Athlete Bio'}</span>
+                <span>{isOwnProfile ? 'Your Bio & Profile Info' : 'Athlete Bio & Profile Info'}</span>
               </span>
 
               {isOwnProfile && !isEditingBio && (
@@ -306,7 +370,7 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
                   className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-750 text-amber-400 hover:text-amber-300 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors border border-zinc-700/60"
                 >
                   <Edit3 className="w-3 h-3" />
-                  <span>{athlete.bio?.trim() ? 'Edit Bio' : 'Write Bio'}</span>
+                  <span>Edit Profile Info</span>
                 </button>
               )}
             </div>
@@ -314,30 +378,137 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
             {saveSuccessNotice && (
               <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5" />
-                <span>Bio updated successfully!</span>
+                <span>Profile details updated!</span>
               </div>
             )}
 
             {isOwnProfile && isEditingBio ? (
-              <div className="p-3.5 rounded-2xl bg-zinc-950/70 border border-amber-400/40 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400 font-medium">Write a short bio about yourself:</span>
-                  <span className="text-[10px] font-mono text-zinc-500">{bioInput.length}/240</span>
+              <div className="p-3.5 rounded-2xl bg-zinc-950/70 border border-amber-400/40 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                      City / Location
+                    </label>
+                    <input
+                      type="text"
+                      value={locationInput}
+                      onChange={e => setLocationInput(e.target.value)}
+                      placeholder="e.g. Austin, TX"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                      Home Gym / Club
+                    </label>
+                    <input
+                      type="text"
+                      value={gymNameInput}
+                      onChange={e => setGymNameInput(e.target.value)}
+                      placeholder="e.g. Ironworks Performance Gym"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
                 </div>
-                <textarea
-                  value={bioInput}
-                  onChange={e => setBioInput(e.target.value.slice(0, 240))}
-                  placeholder="Share your lifting style, favorite compounds, PR targets, or gym background..."
-                  rows={3}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 resize-none leading-relaxed"
-                />
+
+                <div>
+                  <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                    Training Motto / Tagline
+                  </label>
+                  <input
+                    type="text"
+                    value={taglineInput}
+                    onChange={e => setTaglineInput(e.target.value.slice(0, 120))}
+                    placeholder="e.g. Progressive overload & strict form"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                      Training Style
+                    </label>
+                    <input
+                      type="text"
+                      value={trainingStyleInput}
+                      onChange={e => setTrainingStyleInput(e.target.value)}
+                      placeholder="e.g. Bodybuilding & Hypertrophy"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                      Preferred Workout Time
+                    </label>
+                    <input
+                      type="text"
+                      value={preferredTimeInput}
+                      onChange={e => setPreferredTimeInput(e.target.value)}
+                      placeholder="e.g. Evening Crew (5–8 PM)"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                      Gym Buddy / Spotter Status
+                    </label>
+                    <input
+                      type="text"
+                      value={buddyStatusInput}
+                      onChange={e => setBuddyStatusInput(e.target.value)}
+                      placeholder="e.g. Open to Gym Buddies & Spotters"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                      Instagram Handle (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={instagramInput}
+                      onChange={e => setInstagramInput(e.target.value)}
+                      placeholder="@alex_hunter"
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-zinc-400 font-medium block mb-1">
+                    Favorite / Signature Lifts
+                  </label>
+                  <input
+                    type="text"
+                    value={favoriteLiftsInput}
+                    onChange={e => setFavoriteLiftsInput(e.target.value)}
+                    placeholder="e.g. Incline Dumbbell Press · Barbell Squat · Weighted Pull-Ups"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-zinc-400 font-medium">Athlete Bio:</span>
+                    <span className="text-[10px] font-mono text-zinc-500">{bioInput.length}/280</span>
+                  </div>
+                  <textarea
+                    value={bioInput}
+                    onChange={e => setBioInput(e.target.value.slice(0, 280))}
+                    placeholder="Share your lifting style, favorite compounds, PR targets, or gym background..."
+                    rows={3}
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 resize-none leading-relaxed"
+                  />
+                </div>
+
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsEditingBio(false);
-                      setBioInput(isOwnProfile ? (userProfile?.bio || athlete.bio || '') : athlete.bio);
-                    }}
+                    onClick={() => setIsEditingBio(false)}
                     className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-750 text-zinc-400 hover:text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Cancel
@@ -347,18 +518,23 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
                     onClick={handleSaveBio}
                     className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-sm"
                   >
-                    Save Bio
+                    Save Profile Info
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 rounded-2xl bg-zinc-950/60 border border-zinc-850 text-xs leading-relaxed space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-zinc-950/60 border border-zinc-850 text-xs leading-relaxed space-y-2">
+                {(athlete.tagline || userProfile?.tagline) && (
+                  <p className="text-zinc-200 font-semibold">
+                    {isOwnProfile ? (userProfile?.tagline || athlete.tagline) : athlete.tagline}
+                  </p>
+                )}
                 {athlete.primaryGoal && (
                   <p className="font-semibold text-amber-400 flex items-center gap-1.5">
-                    <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-400/10 text-amber-300 border border-amber-400/20">
-                      Primary Goal
+                    <span className="text-[10px] uppercase font-mono text-amber-300">
+                      Primary Goal:
                     </span>
-                    <span className="truncate">{athlete.primaryGoal}</span>
+                    <span className="truncate text-zinc-100">{athlete.primaryGoal}</span>
                   </p>
                 )}
                 {athlete.bio?.trim() ? (
@@ -368,10 +544,35 @@ export const AthleteDetailModal: React.FC<AthleteDetailModalProps> = ({
                 ) : (
                   <p className="text-zinc-500 italic">
                     {isOwnProfile
-                      ? 'No bio written yet. Click "Write Bio" above to introduce yourself to fellow gym lifters.'
+                      ? 'No bio written yet. Click "Edit Profile Info" above to add your bio, location, and lifting background.'
                       : 'No bio written yet.'}
                   </p>
                 )}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-zinc-400 border-t border-zinc-800/60">
+                  <span>
+                    Style:{' '}
+                    <strong className="text-zinc-200">
+                      {(isOwnProfile && userProfile?.trainingStyle) ||
+                        athlete.trainingStyle ||
+                        'Bodybuilding & Hypertrophy'}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Time:{' '}
+                    <strong className="text-zinc-200">
+                      {(isOwnProfile && userProfile?.preferredWorkoutTime) ||
+                        athlete.preferredWorkoutTime ||
+                        'Evening Session'}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-emerald-400 font-medium">
+                    {(isOwnProfile && userProfile?.trainingBuddyStatus) ||
+                      athlete.trainingBuddyStatus ||
+                      'Open to Gym Buddies & Spotters'}
+                  </span>
+                </div>
               </div>
             )}
           </div>

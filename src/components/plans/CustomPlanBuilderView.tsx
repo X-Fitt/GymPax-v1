@@ -24,6 +24,7 @@ import {
 import { resolveCatalogExercise } from '../../data/exercises';
 import { MAX_FREE_PERSONALIZED_PLANS } from '../../utils/storage';
 import { checkImageSafetyWithAi } from '../../utils/imageModeration';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 
 export interface GoalGymPhotoOption {
   id: string;
@@ -458,44 +459,6 @@ export const CustomPlanBuilderView: React.FC<CustomPlanBuilderViewProps> = ({
           <ArrowLeft className="w-3.5 h-3.5 text-amber-400" />
           <span>Back to Workout Plans</span>
         </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 font-medium text-xs border border-zinc-800 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          {!isAtPersonalizedPlanLimit ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onSavePlan(false)}
-                className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-bold text-xs border border-zinc-700 transition-colors cursor-pointer"
-              >
-                Save Plan
-              </button>
-              <button
-                type="button"
-                onClick={() => onSavePlan(true)}
-                className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shadow-md"
-              >
-                <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Save & Activate</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenLimitModal}
-              className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shadow-md"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Upgrade to Pro</span>
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Page Header */}
@@ -1053,12 +1016,8 @@ export const CustomPlanBuilderView: React.FC<CustomPlanBuilderViewProps> = ({
                       className="relative w-14 h-11 sm:w-16 sm:h-12 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-750/90 shrink-0 shadow-xs flex items-center justify-center group/vid cursor-pointer"
                       title="Click to inspect full screen video & technique cues"
                     >
-                      <video
+                      <OptimizedExerciseVideo
                         src={videoSrc}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
                         className="w-full h-full object-cover object-center filter brightness-[0.90] contrast-[1.08] transition-transform duration-300 group-hover/vid:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />

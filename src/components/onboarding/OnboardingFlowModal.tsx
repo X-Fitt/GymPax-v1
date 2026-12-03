@@ -42,7 +42,7 @@ import {
 import { generateAiRecommendation } from '../../utils/aiProgramEngine';
 import { ENVIRONMENT_LIST, accessTypeToEnvironment } from '../../data/equipmentEnvironments';
 import { TermHelpTooltip } from '../common/TermHelpTooltip';
-import { AppTheme, getConnectedDevices, saveConnectedDevices } from '../../utils/storage';
+import { AppTheme, getActivePlan, getConnectedDevices, saveConnectedDevices } from '../../utils/storage';
 import { DeviceLocationGuideModal, DetectedLocationResult } from '../common/DeviceLocationGuideModal';
 import { formatAddressSequence } from '../../utils/geoDistance';
 import { GymAvatar } from '../common/GymAvatar';
@@ -50,6 +50,7 @@ import { AvatarSelectorModal } from '../common/AvatarSelectorModal';
 import { FitnessTrackerModal } from '../devices/FitnessTrackerModal';
 import { RestDaysInfoModal } from '../common/RestDaysInfoModal';
 import { MetricExplanationModal, MetricType } from '../common/MetricExplanationModal';
+import { ReplaceWorkoutPlanWarningModal } from '../plans/ReplaceWorkoutPlanWarningModal';
 import { WORLD_CITIES_DIRECTORY, WorldCityOption } from '../../data/worldCities';
 import { ALL_WORLD_COUNTRIES } from '../../data/worldCountries';
 
@@ -65,6 +66,7 @@ interface OnboardingFlowModalProps {
   initialDistanceUnit?: 'mi' | 'km';
   connectedDevices?: ConnectedDevice[];
   onToggleDevice?: (deviceId: string) => void;
+  currentPlan?: WorkoutPlan;
 }
 
 export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
@@ -78,11 +80,13 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
   initialWeightUnit,
   initialDistanceUnit,
   connectedDevices: propConnectedDevices,
-  onToggleDevice: propOnToggleDevice
+  onToggleDevice: propOnToggleDevice,
+  currentPlan
 }) => {
   const [step, setStep] = useState<number>(initialStep || 1);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [aiRecommendation, setAiRecommendation] = useState<AiProgramRecommendation | null>(null);
+  const [showReplacePlanWarning, setShowReplacePlanWarning] = useState<boolean>(false);
 
   // Preferred Units: Weight (lbs/kg) & Distance (mi/km)
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>(() => {
@@ -659,7 +663,8 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
       const rec = generateAiRecommendation(tempProfile);
       setAiRecommendation(rec);
       setIsAnalyzing(false);
-    }, 700);
+      setShowReplacePlanWarning(true);
+    }, 450);
   };
 
   const handleAcceptPlan = () => {
@@ -1071,7 +1076,7 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
                 <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-zinc-900/40 border border-zinc-850/80 text-[11px] text-zinc-400">
                   <div className="flex items-center gap-2">
                     <Info className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
-                    <span>Personal location & fitness tracker are optional — you can skip this section and configure later.</span>
+                    <span>Personal location is optional — you can skip this section and configure later.</span>
                   </div>
                   <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wide shrink-0 hidden sm:inline-block">
                     Optional
@@ -1565,7 +1570,8 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
                 )}
               </div>
 
-              {/* Progressive Disclosure: Fitness Tracker & Wearables (Dropdown option, default closed) */}
+              {/* Progressive Disclosure: Fitness Tracker & Wearables (Stage 2 feature - hidden in Stage 1) */}
+              {false && (
               <div className="pt-2 border-t border-zinc-900">
                 <button
                   type="button"
@@ -1710,6 +1716,7 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
                   </div>
                 )}
               </div>
+              )}
             </div>
 
             {/* Legal Notice (Quiet 1-line text) */}
@@ -2369,7 +2376,7 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={handleAcceptPlan}
+                    onClick={() => setShowReplacePlanWarning(true)}
                     className="flex-1 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-98 shadow-md"
                   >
                     <Check className="w-4 h-4 stroke-[3]" />
@@ -2535,8 +2542,8 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
           />
         )}
 
-        {/* Tracker Devices ? Info Popup */}
-        {showTrackerInfoPopup && (
+        {/* Tracker Devices ? Info Popup (Stage 2 feature - hidden in Stage 1) */}
+        {false && showTrackerInfoPopup && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
             <div className="relative w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 text-zinc-100">
               <div className="flex items-start justify-between">
@@ -2637,8 +2644,8 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
           </div>
         )}
 
-        {/* Connection Setup Page (FitnessTrackerModal) */}
-        {showTrackerSetupPage && (
+        {/* Connection Setup Page (FitnessTrackerModal - Stage 2 feature - hidden in Stage 1) */}
+        {false && showTrackerSetupPage && (
           <FitnessTrackerModal
             devices={devicesState}
             onToggleDevice={handleToggleDeviceLocal}
@@ -2668,6 +2675,22 @@ export const OnboardingFlowModal: React.FC<OnboardingFlowModalProps> = ({
             daysPerWeek={daysPerWeek}
           />
         )}
+
+        {/* Default Warning Popup: Warn user that current workout plan will be discarded and new AI plan will be added */}
+        <ReplaceWorkoutPlanWarningModal
+          isOpen={showReplacePlanWarning && !!aiRecommendation}
+          currentPlan={currentPlan || getActivePlan()}
+          newPlan={aiRecommendation?.plan || null}
+          declineLabel="Discard"
+          acceptLabel="Accept & Continue"
+          onDecline={() => {
+            setShowReplacePlanWarning(false);
+          }}
+          onAccept={() => {
+            setShowReplacePlanWarning(false);
+            handleAcceptPlan();
+          }}
+        />
 
       </div>
     </div>

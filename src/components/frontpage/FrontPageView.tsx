@@ -1,6 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MemberAccount } from '../../types';
 import { RegisterModal } from '../auth/RegisterModal';
+
+const GITHUB_LOGIN_VIDEO_URL =
+  'https://github.com/X-Fitt/gympax-assets/raw/main/videos/GymPax%20App%20Log%20In%20Video.mp4';
+const GITHUB_DIRECT_RAW_VIDEO_URL =
+  'https://raw.githubusercontent.com/X-Fitt/gympax-assets/main/videos/GymPax%20App%20Log%20In%20Video.mp4';
+const GITHUB_CDN_VIDEO_URL =
+  'https://cdn.jsdelivr.net/gh/X-Fitt/gympax-assets@main/videos/GymPax%20App%20Log%20In%20Video.mp4';
+const OPTIMIZED_LOCAL_VIDEO_URL = '/assets/videos/gympax-login-bg.mp4';
+const VIDEO_POSTER_URL = '/assets/videos/gympax-login-poster.jpg';
 
 interface FrontPageViewProps {
   onGetStarted: () => void;
@@ -17,6 +26,39 @@ export const FrontPageView: React.FC<FrontPageViewProps> = ({
 }) => {
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<'register' | 'login'>('login');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+
+    const attemptPlay = () => {
+      if (video.paused && document.visibilityState !== 'hidden') {
+        video.play().catch(() => {
+          // Autoplay will retry on first user interaction if blocked by browser policy
+        });
+      }
+    };
+
+    attemptPlay();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        video.pause();
+      } else {
+        attemptPlay();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   const handleOpenRegister = () => {
     setAuthModalTab('register');
@@ -54,6 +96,43 @@ export const FrontPageView: React.FC<FrontPageViewProps> = ({
         backgroundPosition: '0 0, 0 0, 0 4px, 4px -4px, -4px 0px'
       }}
     >
+      {/* Looping Background Video Layer (Optimized for low bandwidth & hardware-accelerated playback) */}
+      <div
+        className="fixed inset-0 w-full h-full pointer-events-none select-none overflow-hidden z-0"
+        aria-hidden="true"
+      >
+        <video
+          ref={videoRef}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          poster={VIDEO_POSTER_URL}
+          disablePictureInPicture
+          disableRemotePlayback
+          className="w-full h-full object-cover object-center opacity-75"
+          style={{
+            transform: 'translateZ(0)',
+            backfaceVisibility: 'hidden',
+            willChange: 'transform'
+          }}
+        >
+          <source src={OPTIMIZED_LOCAL_VIDEO_URL} type="video/mp4" />
+          <source src={GITHUB_CDN_VIDEO_URL} type="video/mp4" />
+          <source src={GITHUB_DIRECT_RAW_VIDEO_URL} type="video/mp4" />
+          <source src={GITHUB_LOGIN_VIDEO_URL} type="video/mp4" />
+        </video>
+        {/* Subtle dark vignette overlay to keep foreground logo and buttons crisp */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 45%, rgba(7, 7, 9, 0.28) 0%, rgba(7, 7, 9, 0.72) 100%)'
+          }}
+        />
+      </div>
+
       {/* Aerodynamic Carbon Ribbon - Top Left */}
       <svg
         className="absolute -top-10 -left-10 w-64 sm:w-96 h-64 sm:h-96 pointer-events-none select-none opacity-20 z-0"

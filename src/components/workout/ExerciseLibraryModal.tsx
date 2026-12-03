@@ -7,8 +7,10 @@ import { ExerciseInfoTooltip } from '../common/ExerciseInfoTooltip';
 import { getCustomExercises, deleteCustomExercise, MAX_FREE_CUSTOM_EXERCISES } from '../../utils/storage';
 import { CreateCustomExerciseModal } from './CreateCustomExerciseModal';
 import { ShareCustomExerciseModal } from './ShareCustomExerciseModal';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 
 export type GearFilterType =
+  | 'all'
   | 'commercial_gym'
   | 'home_gym'
   | 'barbell'
@@ -27,6 +29,7 @@ export interface GearFilterOption {
 }
 
 export const GEAR_FILTER_OPTIONS: GearFilterOption[] = [
+  { id: 'all', label: 'All', emoji: '🌐', description: 'All exercises listed' },
   { id: 'commercial_gym', label: 'Commercial Gym', emoji: '🏋️', description: 'All commercial equipment & machines' },
   { id: 'home_gym', label: 'Home Gym', emoji: '🏠', description: 'Barbells, dumbbells, kettlebells & bodyweight' },
   { id: 'barbell', label: 'Barbell', emoji: '🏋️‍♂️', description: 'Olympic & standard barbell compound movements' },
@@ -39,7 +42,7 @@ export const GEAR_FILTER_OPTIONS: GearFilterOption[] = [
 ];
 
 export const matchesGearFilter = (ex: ExerciseDefinition, gear: GearFilterType): boolean => {
-  if (gear === 'commercial_gym') return true;
+  if (gear === 'all' || gear === 'commercial_gym') return true;
 
   const nameLower = (ex.name || '').toLowerCase();
   const descLower = (ex.description || '').toLowerCase();
@@ -128,20 +131,35 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'All'>('All');
   const [selectedEquipment, setSelectedEquipment] = useState<Equipment | 'All'>('All');
-  const [selectedGear, setSelectedGear] = useState<GearFilterType>('commercial_gym');
+  const [selectedGear, setSelectedGear] = useState<GearFilterType>('all');
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [sharingExercise, setSharingExercise] = useState<ExerciseDefinition | null>(null);
   const [toastNotice, setToastNotice] = useState<string | null>(null);
   const [customList, setCustomList] = useState<ExerciseDefinition[]>(() => getCustomExercises());
   const isAtCustomLimit = !isPro && customList.length >= MAX_FREE_CUSTOM_EXERCISES;
   const [onlyCustom, setOnlyCustom] = useState<boolean>(false);
+  const [previousExercisesPageState, setPreviousExercisesPageState] = useState<{
+    gear: GearFilterType;
+    muscle: MuscleGroup | 'All';
+    search: string;
+  } | null>(null);
   const [visibleLimit, setVisibleLimit] = useState<number>(60);
   const [failedVideoIds, setFailedVideoIds] = useState<Record<string, boolean>>({});
+  const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
 
-  // By default, when opening the Gym Exercise Database, show all muscles and Commercial Gym as default
+  const handleBackToPreviousExercisesPage = () => {
+    setOnlyCustom(false);
+    if (previousExercisesPageState) {
+      setSelectedGear(previousExercisesPageState.gear);
+      setSelectedMuscle(previousExercisesPageState.muscle);
+      setSearchQuery(previousExercisesPageState.search);
+    }
+  };
+
+  // By default, when opening the Gym Exercise Database, show all muscles and All as default
   useEffect(() => {
     setSelectedMuscle('All');
-    setSelectedGear('commercial_gym');
+    setSelectedGear('all');
     setOnlyCustom(false);
   }, []);
 
@@ -159,12 +177,6 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
     window.addEventListener('gympax:exercises-updated', handleSync);
     return () => window.removeEventListener('gympax:exercises-updated', handleSync);
   }, []);
-
-  useEffect(() => {
-    if (customList.length === 0 && onlyCustom) {
-      setOnlyCustom(false);
-    }
-  }, [customList.length, onlyCustom]);
 
   useEffect(() => {
     setVisibleLimit(60);
@@ -196,9 +208,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
   ];
 
   const filteredExercises = allAvailableExercises.filter(ex => {
-    // Only show custom exercises when button gets pushed (onlyCustom active)
     if (onlyCustom && !ex.isCustom) return false;
-    if (!onlyCustom && ex.isCustom) return false;
+    if (!onlyCustom && ex.isCustom && selectedGear !== 'all') return false;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||
@@ -230,8 +241,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                 Gym Exercise Database
               </h3>
             </div>
-            {/* Add Exercise button placed directly underneath Gym Exercise Database */}
-            <div>
+            {/* Create exercise and My exercises buttons placed directly underneath Gym Exercise Database */}
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => {
@@ -251,23 +262,55 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                 {isAtCustomLimit ? (
                   <>
                     <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.5]" />
-                    <span>Add Exercise (Pro)</span>
+                    <span>Create exercise (Pro)</span>
                   </>
                 ) : (
                   <>
                     <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                    <span>Add Exercise</span>
+                    <span>Create exercise</span>
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!onlyCustom) {
+                    setPreviousExercisesPageState({
+                      gear: selectedGear,
+                      muscle: selectedMuscle,
+                      search: searchQuery
+                    });
+                    setOnlyCustom(true);
+                    setSelectedMuscle('All');
+                    setSelectedGear('all');
+                  } else {
+                    handleBackToPreviousExercisesPage();
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer shadow-xs ${
+                  onlyCustom
+                    ? 'bg-amber-300 text-zinc-950 ring-2 ring-amber-400/60'
+                    : 'bg-amber-400 hover:bg-amber-300 text-zinc-950'
+                }`}
+                title="Show your custom created exercises"
+              >
+                My exercises
               </button>
             </div>
           </div>
           <div className="flex items-center shrink-0">
             <button
-              onClick={onClose}
+              onClick={() => {
+                if (onlyCustom) {
+                  handleBackToPreviousExercisesPage();
+                  return;
+                }
+                onClose();
+              }}
               className="p-1 sm:p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Close"
-              aria-label="Close"
+              title={onlyCustom ? 'Back to previous exercises page' : 'Close'}
+              aria-label={onlyCustom ? 'Back to previous exercises page' : 'Close'}
             >
               <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
@@ -289,15 +332,18 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
 
           {/* Quick Equipment Filter & Muscle Group Filter - Clean matching dropdowns */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {/* Gym Setup Dropdown (Commercial Gym default) */}
+            {/* Gym Setup Dropdown (All default) */}
             <div className="relative inline-flex items-center">
               <label htmlFor="gear-filter-select" className="sr-only">Gym Setup Filter</label>
               <select
                 id="gear-filter-select"
                 value={selectedGear}
-                onChange={e => setSelectedGear(e.target.value as GearFilterType)}
+                onChange={e => {
+                  setOnlyCustom(false);
+                  setSelectedGear(e.target.value as GearFilterType);
+                }}
                 className={`appearance-none pl-3 pr-7 py-1.5 rounded-lg font-bold text-xs cursor-pointer border transition-all ${
-                  selectedGear !== 'commercial_gym'
+                  selectedGear !== 'all' && !onlyCustom
                     ? 'bg-amber-400 text-zinc-950 border-amber-400 shadow-xs'
                     : 'bg-zinc-800 text-zinc-100 hover:bg-zinc-750 border-zinc-700/80'
                 }`}
@@ -310,7 +356,7 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                 ))}
               </select>
               <ChevronDown className={`w-3.5 h-3.5 absolute right-2 pointer-events-none ${
-                selectedGear !== 'commercial_gym' ? 'text-zinc-950' : 'text-zinc-400'
+                selectedGear !== 'all' && !onlyCustom ? 'text-zinc-950' : 'text-zinc-400'
               }`} />
             </div>
 
@@ -319,16 +365,10 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
               <label htmlFor="muscle-filter-select" className="sr-only">Target Muscle Filter</label>
               <select
                 id="muscle-filter-select"
-                value={onlyCustom ? 'Custom' : selectedMuscle}
+                value={selectedMuscle}
                 onChange={e => {
-                  const val = e.target.value;
-                  if (val === 'Custom') {
-                    setOnlyCustom(true);
-                    setSelectedMuscle('All');
-                  } else {
-                    setOnlyCustom(false);
-                    setSelectedMuscle(val as MuscleGroup | 'All');
-                  }
+                  setOnlyCustom(false);
+                  setSelectedMuscle(e.target.value as MuscleGroup | 'All');
                 }}
                 className={`appearance-none pl-3 pr-7 py-1.5 rounded-lg font-bold text-xs cursor-pointer border transition-all ${
                   selectedMuscle !== 'All' && !onlyCustom
@@ -350,27 +390,6 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                 selectedMuscle !== 'All' && !onlyCustom ? 'text-zinc-950' : 'text-zinc-400'
               }`} />
             </div>
-
-            {/* Custom Exercises Toggle: Only shown once custom exercises are made */}
-            {customList.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOnlyCustom(!onlyCustom);
-                  if (!onlyCustom) {
-                    setSelectedMuscle('All');
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer transition-all font-mono text-xs ${
-                  onlyCustom
-                    ? 'bg-amber-400 text-zinc-950 shadow-sm'
-                    : 'bg-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-750 border border-zinc-700/80'
-                }`}
-                title="Show custom exercises"
-              >
-                Custom ({customList.length}{!isPro ? `/${MAX_FREE_CUSTOM_EXERCISES}` : ''})
-              </button>
-            )}
           </div>
         </div>
 
@@ -378,7 +397,7 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
         <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 divide-y divide-zinc-800/60">
           {filteredExercises.length === 0 ? (
             <div className="py-12 text-center text-zinc-500 text-sm">
-              No exercises match your search criteria.
+              {onlyCustom ? 'No custom exercises created yet.' : 'No exercises match your search criteria.'}
             </div>
           ) : (
             <>
@@ -394,7 +413,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                 return (
                   <div
                     key={ex.id}
-                    className="py-2 sm:py-2.5 px-1 sm:px-2 flex items-center justify-between gap-2 sm:gap-3 hover:bg-zinc-850/50 rounded-xl transition-colors group/item"
+                    onClick={() => setInspectExerciseId(ex.id)}
+                    className="py-2 sm:py-2.5 px-1 sm:px-2 flex items-center justify-between gap-2 sm:gap-3 hover:bg-zinc-850/50 rounded-xl transition-colors group/item cursor-pointer"
                   >
                     {/* Video Thumbnail with autoplay loop */}
                     <div
@@ -402,14 +422,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                       className="relative w-12 h-10 sm:w-16 sm:h-12 rounded-lg overflow-hidden shrink-0 border border-zinc-750 bg-zinc-950 shadow-xs"
                     >
                       {videoUrl && !hasVideoError ? (
-                        <video
-                          key={videoUrl}
+                        <OptimizedExerciseVideo
                           src={videoUrl}
-                          autoPlay
-                          loop
-                          muted
-                          playsInline
-                          preload="metadata"
                           onError={() => setFailedVideoIds(prev => ({ ...prev, [ex.id]: true }))}
                           className="w-full h-full object-cover object-center filter brightness-[0.92] contrast-[1.06]"
                         />
@@ -424,7 +438,7 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                     <div className="flex-1 min-w-0 pr-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <h4
-                          className="font-bold text-xs sm:text-sm text-zinc-100 leading-snug break-words"
+                          className="font-bold text-xs sm:text-sm text-zinc-100 leading-snug break-words group-hover/item:text-amber-300 transition-colors"
                           title={ex.name}
                         >
                           {ex.name}
@@ -438,6 +452,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                           exerciseId={ex.id}
                           exerciseName={ex.name}
                           size="xs"
+                          isOpen={inspectExerciseId === ex.id}
+                          onOpenChange={open => setInspectExerciseId(open ? ex.id : null)}
                         />
                       </div>
                       {/* Clean metadata line - high contrast and visible */}
@@ -459,7 +475,10 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                       {ex.isCustom && (
                         <button
                           type="button"
-                          onClick={() => setSharingExercise(ex)}
+                          onClick={e => {
+                            e.stopPropagation();
+                            setSharingExercise(ex);
+                          }}
                           className="p-1.5 sm:p-2 rounded-lg text-zinc-400 hover:text-amber-400 hover:bg-zinc-800 transition-colors cursor-pointer"
                           title="Share custom exercise"
                           aria-label={`Share ${ex.name}`}
@@ -471,7 +490,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                       {ex.isCustom && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={e => {
+                            e.stopPropagation();
                             deleteCustomExercise(ex.id);
                             setCustomList(getCustomExercises());
                           }}
@@ -485,7 +505,8 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={e => {
+                          e.stopPropagation();
                           onSelectExercise(ex);
                           onClose();
                         }}
@@ -495,7 +516,7 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                             ? 'bg-zinc-800/90 text-zinc-500 border border-zinc-750 cursor-not-allowed'
                             : 'bg-amber-400 hover:bg-amber-300 text-zinc-950 shadow-xs'
                         }`}
-                        title={isAlreadyAdded ? 'Already added' : `Add ${ex.name}`}
+                        title={isAlreadyAdded ? 'Already added' : `Execute ${ex.name}`}
                       >
                         {isAlreadyAdded ? (
                           <>
@@ -505,7 +526,7 @@ export const ExerciseLibraryModal: React.FC<ExerciseLibraryModalProps> = ({
                         ) : (
                           <>
                             <Plus className="w-3 h-3 stroke-[2.5]" />
-                            <span>Select</span>
+                            <span>Execute</span>
                           </>
                         )}
                       </button>

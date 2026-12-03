@@ -219,8 +219,51 @@ export function generateAiRecommendation(profile: UserProfile): AiProgramRecomme
     }
   }
 
-  // Adjust rep ranges for female endurance curve across preset splits
-  if (isWoman && daysPerWeek !== 3) {
+  // Adjust rep ranges for primary goal and female endurance curve across splits
+  const isStrengthPower = primaryGoal.includes('Strength') || primaryGoal.includes('Powerbuilding');
+  const isLeanCutOrVTaper =
+    primaryGoal.includes('Cut') ||
+    primaryGoal.includes('Definition') ||
+    primaryGoal.includes('V-Taper');
+
+  baseRoutines = baseRoutines.map(r => ({
+    ...r,
+    exercises: r.exercises.map(ex => ({ ...ex }))
+  }));
+
+  // Ensure routine count matches selected daysPerWeek
+  if (baseRoutines.length > daysPerWeek) {
+    baseRoutines = baseRoutines.slice(0, daysPerWeek);
+  } else if (baseRoutines.length < daysPerWeek && baseRoutines.length > 0) {
+    while (baseRoutines.length < daysPerWeek) {
+      const nextDayNum = baseRoutines.length + 1;
+      const template = baseRoutines[(nextDayNum - 1) % baseRoutines.length];
+      baseRoutines.push({
+        ...template,
+        dayName: `Day ${nextDayNum}: ${focusWeakpoint.includes('All Muscles') ? 'Full Body Hypertrophy & Conditioning' : `${focusWeakpoint} Specialization`}`,
+        exercises: template.exercises.map(ex => ({ ...ex }))
+      });
+    }
+  }
+
+  if (isStrengthPower) {
+    baseRoutines = baseRoutines.map(r => ({
+      ...r,
+      exercises: r.exercises.map((ex, idx) =>
+        idx < 2
+          ? { ...ex, defaultSets: 4, targetReps: isWoman ? '6-8' : '5-6', targetRpe: 8.5 }
+          : ex
+      )
+    }));
+  } else if (isLeanCutOrVTaper || isFatLoss) {
+    baseRoutines = baseRoutines.map(r => ({
+      ...r,
+      exercises: r.exercises.map(ex => ({
+        ...ex,
+        targetReps: ex.targetReps === '6-8' ? '10-12' : ex.targetReps === '8-10' ? '12-15' : ex.targetReps
+      }))
+    }));
+  } else if (isWoman && daysPerWeek !== 3) {
     baseRoutines = baseRoutines.map(r => ({
       ...r,
       exercises: r.exercises.map(ex => {
@@ -231,17 +274,49 @@ export function generateAiRecommendation(profile: UserProfile): AiProgramRecomme
     }));
   }
 
-  // Adjust for weakpoints
-  if (focusWeakpoint.includes('Chest')) {
-    baseRoutines = baseRoutines.map(r => {
-      if (r.focus.toLowerCase().includes('push') || r.focus.toLowerCase().includes('upper')) {
+  // Inject targeted exercises for user-selected focus muscles (focusWeakpoint)
+  const isAllMusclesFocus =
+    !focusWeakpoint ||
+    focusWeakpoint.toLowerCase().includes('all muscle') ||
+    focusWeakpoint.toLowerCase().includes('full body');
+
+  if (!isAllMusclesFocus) {
+    const focusSpecializations: { match: string; label: string; exerciseId: string; muscle: MuscleGroup; reps: string }[] = [
+      { match: 'chest', label: 'Upper Chest', exerciseId: 'dumbbell_incline_bench_press', muscle: 'Chest', reps: '10-12' },
+      { match: 'back', label: 'Lat & Back', exerciseId: 'cable_wide_grip_lat_pulldown_(female)', muscle: 'Back', reps: '10-12' },
+      { match: 'lat', label: 'Lat Width', exerciseId: 'cable_seated_row_with_v_bar', muscle: 'Back', reps: '10-12' },
+      { match: 'delt', label: '3D Delts', exerciseId: 'dumbbell_lateral_raise', muscle: 'Shoulders', reps: '12-15' },
+      { match: 'shoulder', label: 'Shoulders', exerciseId: 'band_face_pull', muscle: 'Shoulders', reps: '15' },
+      { match: 'bicep', label: 'Arms', exerciseId: 'dumbbell_incline_biceps_curl', muscle: 'Biceps', reps: '10-12' },
+      { match: 'tricep', label: 'Arms', exerciseId: 'cable_pushdown_(with_rope_attachment)', muscle: 'Triceps', reps: '12-15' },
+      { match: 'quad', label: 'Legs', exerciseId: 'sled_hack_squat', muscle: 'Quads', reps: '10-12' },
+      { match: 'hamstring', label: 'Hamstrings', exerciseId: 'lever_lying_leg_curl', muscle: 'Hamstrings', reps: '12-15' },
+      { match: 'glute', label: 'Glutes', exerciseId: 'barbell_hip_thrust', muscle: 'Glutes', reps: '10-12' },
+      { match: 'core', label: 'Core', exerciseId: 'hanging_straight_leg_raise', muscle: 'Abs & Core', reps: '15' },
+      { match: 'ab', label: 'Abs', exerciseId: 'cable_kneeling_crunch', muscle: 'Abs & Core', reps: '15-20' }
+    ];
+
+    const lowerFocus = focusWeakpoint.toLowerCase();
+    const matchedSpecs = focusSpecializations.filter(s => lowerFocus.includes(s.match));
+
+    if (matchedSpecs.length > 0) {
+      baseRoutines = baseRoutines.map((r, rIdx) => {
+        const existingIds = new Set(r.exercises.map(e => (e.exerciseId || e.id || '').toLowerCase()));
+        const spec = matchedSpecs[rIdx % matchedSpecs.length];
+        const built = buildCatalogRoutineExercise(spec.exerciseId, 3, spec.reps, 8.5, {
+          targetMuscle: spec.muscle,
+          env
+        });
+        const nextExercises = existingIds.has(built.id.toLowerCase())
+          ? r.exercises
+          : [...r.exercises, built];
         return {
           ...r,
-          focus: `${r.focus} (Upper Chest Specialization)`
+          focus: `${r.focus.split(' ·')[0]} · ${spec.label} Focus`,
+          exercises: nextExercises
         };
-      }
-      return r;
-    });
+      });
+    }
   }
 
   // Adapt all routines to user's selected equipment environment and ground strictly in gympax_exercises.json
@@ -263,10 +338,15 @@ export function generateAiRecommendation(profile: UserProfile): AiProgramRecomme
       : ''
   }`;
 
+  const goalShort = primaryGoal.split('(')[0].trim();
+  const focusShort = isAllMusclesFocus
+    ? goalShort
+    : focusWeakpoint.split(',')[0].split('&')[0].trim();
+
   const generatedPlan: WorkoutPlan = groundWorkoutPlan({
     id: `ai_plan_${Date.now()}`,
-    title: `AI ${splitType.split('(')[0].trim()}`,
-    subtitle: `Engineered for ${name} · ${primaryGoal.split('(')[0].trim()}`,
+    title: `AI ${daysPerWeek}-Day ${focusShort} Plan`,
+    subtitle: `Engineered for ${name} · ${goalShort} · ${envConfig.shortTitle}`,
     level: experienceLevel,
     daysPerWeek,
     goal: primaryGoal,

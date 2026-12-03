@@ -31,6 +31,10 @@ export interface CommunityChallengeItem {
   currentValue: number;
   targetValue: number;
   unitLabel: string;
+  remainingValue?: number;
+  remainingRequirementText?: string;
+  linkedProgramTitle?: string;
+  linkedProgramExercises?: string[];
   participantsCount: number;
   daysLeft: number;
   rewardPts: number;
@@ -47,6 +51,7 @@ export interface ChallengeDetailModalProps {
   challenge: CommunityChallengeItem | null;
   isJoined: boolean;
   isCompleted: boolean;
+  hasReminder?: boolean;
   onClose: () => void;
   onToggleJoin: (challengeId: string, title: string) => void;
   onCompleteChallenge: (challenge: CommunityChallengeItem) => void;
@@ -56,6 +61,7 @@ export const ChallengeDetailModal: React.FC<ChallengeDetailModalProps> = ({
   challenge,
   isJoined,
   isCompleted,
+  hasReminder = false,
   onClose,
   onToggleJoin,
   onCompleteChallenge
@@ -187,13 +193,52 @@ export const ChallengeDetailModal: React.FC<ChallengeDetailModalProps> = ({
                 {isCompleted
                   ? 'Challenge conquered! Your +10 Rank Points have been credited to your profile.'
                   : isJoined
-                  ? 'Every logged workout automatically updates your challenge meter.'
-                  : 'Join this challenge to start tracking your progress toward +10 Rank Points!'}
+                  ? 'Every logged workout in your program automatically updates your challenge meter and completes this challenge once you reach 100%.'
+                  : 'Join this challenge to automatically track your completed program workouts & exercises toward +10 Rank Points!'}
               </span>
               <span className="font-mono text-amber-300 font-semibold shrink-0 ml-2">
                 Goal: {challenge.targetValue.toLocaleString()} {challenge.unitLabel}
               </span>
             </div>
+
+            {!isCompleted && challenge.remainingRequirementText && (
+              <div
+                className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                  hasReminder
+                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                    : 'bg-zinc-900/90 border-zinc-800 text-zinc-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-[10px] uppercase tracking-wider text-amber-400">
+                    {hasReminder ? 'Active Remaining Reminder' : 'Remaining Requirement to Complete'}
+                  </span>
+                  {challenge.remainingValue !== undefined && challenge.remainingValue > 0 && (
+                    <span className="font-mono font-bold text-[11px] text-amber-300">
+                      {(challenge.remainingValue || 0).toLocaleString()} {challenge.unitLabel} left
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-zinc-200 font-medium leading-snug">
+                  {challenge.remainingRequirementText}
+                </p>
+                {challenge.linkedProgramExercises && challenge.linkedProgramExercises.length > 0 && (
+                  <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                    <span className="font-semibold text-zinc-300">
+                      Linked Program ({challenge.linkedProgramTitle || 'Active Program'}):
+                    </span>
+                    {challenge.linkedProgramExercises.map((exName, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-200 font-mono text-[10px]"
+                      >
+                        {exName}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 2. The Mission: High-Energy Challenge Breakdown */}

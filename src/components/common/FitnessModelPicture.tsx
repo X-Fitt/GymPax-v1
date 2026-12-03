@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { findExerciseDefinition, resolveCatalogExercise } from '../../data/exercises';
 import { Maximize2, X, Film } from 'lucide-react';
+import { OptimizedExerciseVideo } from './OptimizedExerciseVideo';
 
 interface FitnessModelPictureProps {
   exerciseId: string;
@@ -68,13 +69,8 @@ export const FitnessModelPicture: React.FC<FitnessModelPictureProps> = ({
         className={`relative overflow-hidden rounded-xl bg-zinc-900 border border-zinc-750/90 shadow-xs group ${aspectClass} ${className}`}
       >
         {cdnVideoUrl && !videoError ? (
-          <video
-            key={cdnVideoUrl}
+          <OptimizedExerciseVideo
             src={cdnVideoUrl}
-            autoPlay
-            loop
-            muted
-            playsInline
             onError={() => setVideoError(true)}
             className="w-full h-full object-contain object-center transition-transform duration-300 filter brightness-[0.90] contrast-[1.08]"
           />
@@ -165,13 +161,10 @@ export const FitnessModelPicture: React.FC<FitnessModelPictureProps> = ({
             {/* Full Screen Video Stage */}
             <div className="flex-1 w-full min-h-0 relative flex items-center justify-center bg-black overflow-hidden p-2 sm:p-4">
               {cdnVideoUrl && !videoError ? (
-                <video
+                <OptimizedExerciseVideo
                   src={cdnVideoUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
                   controls
+                  priority
                   onError={() => setVideoError(true)}
                   className="w-full h-full max-h-full max-w-full object-contain object-center filter brightness-[0.94] contrast-[1.06]"
                 />

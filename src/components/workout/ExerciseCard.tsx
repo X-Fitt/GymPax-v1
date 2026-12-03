@@ -4,6 +4,7 @@ import { WorkoutExercise, WorkoutSet, SetType, ActiveWorkout, ExerciseDefinition
 import { playSetCompleteSound } from '../../utils/audio';
 import { AnimatedExerciseFigure } from '../common/AnimatedExerciseFigure';
 import { FitnessModelPicture } from '../common/FitnessModelPicture';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 import { getSuggestedNextSet, getLastExercisePerformance } from '../../utils/exerciseSuggestions';
 import { getWorkoutHistory } from '../../utils/storage';
 import { getAvailableSubstitutes, isExerciseAllowed, EQUIPMENT_ENVIRONMENTS } from '../../data/equipmentEnvironments';
@@ -142,15 +143,15 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
     setShowSwapModal(false);
   };
 
-  const handleToggleSetComplete = (setId: string) => {
-    let willComplete = false;
-    const targetSet = exercise.sets.find(s => s.id === setId);
-    if (targetSet) {
-      willComplete = !targetSet.completed;
-    }
+  const handleToggleSetComplete = (setId: string, setIdx?: number) => {
+    const targetSet =
+      exercise.sets.find((s, idx) => (setIdx !== undefined ? idx === setIdx : s.id === setId)) ||
+      exercise.sets.find(s => s.id === setId);
+    const willComplete = targetSet ? !targetSet.completed : true;
 
-    const updatedSets = exercise.sets.map(s => {
-      if (s.id === setId) {
+    const updatedSets = exercise.sets.map((s, idx) => {
+      const isMatch = setIdx !== undefined ? idx === setIdx : s.id === setId;
+      if (isMatch) {
         return { ...s, completed: willComplete };
       }
       return s;
@@ -289,12 +290,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
 
             {resolvedCdnUrl && (
               <div className="w-10 h-10 rounded-lg overflow-hidden bg-zinc-950 border border-zinc-750 shrink-0 hidden xs:block">
-                <video
+                <OptimizedExerciseVideo
                   src={resolvedCdnUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
                   className="w-full h-full object-cover filter brightness-90"
                 />
               </div>
@@ -302,10 +299,10 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
 
             <div className="min-w-0 pt-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-xs font-bold text-zinc-500">
+                <span className={`font-mono text-xs font-bold ${isAllSetsDone ? 'text-emerald-400' : 'text-zinc-500'}`}>
                   #{exerciseIndex + 1}
                 </span>
-                <h3 className="font-bold text-sm text-zinc-100 break-words leading-snug mt-0.5">
+                <h3 className={`font-bold text-sm break-words leading-snug mt-0.5 ${isAllSetsDone ? 'text-emerald-400' : 'text-zinc-100'}`}>
                   {exercise.name}
                 </h3>
               </div>
@@ -315,12 +312,12 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
                 </span>
                 {totalVolume > 0 && (
                   <>
-                    <span aria-hidden="true" className="text-zinc-600">·</span>
-                    <span className="text-zinc-400 font-mono text-[11px]">{displayVolume} vol</span>
+                    <span aria-hidden="true" className={isAllSetsDone ? 'text-emerald-500/60' : 'text-zinc-600'}>·</span>
+                    <span className={`${isAllSetsDone ? 'text-emerald-400' : 'text-zinc-400'} font-mono text-[11px]`}>{displayVolume} vol</span>
                   </>
                 )}
-                <span aria-hidden="true" className="text-zinc-600 hidden sm:inline">·</span>
-                <span className="text-zinc-500 text-[11px] hidden sm:inline">{exercise.targetMuscle}</span>
+                <span aria-hidden="true" className={`${isAllSetsDone ? 'text-emerald-500/60' : 'text-zinc-600'} hidden sm:inline`}>·</span>
+                <span className={`${isAllSetsDone ? 'text-emerald-400' : 'text-zinc-500'} text-[11px] hidden sm:inline`}>{exercise.targetMuscle}</span>
               </div>
             </div>
           </div>
@@ -373,13 +370,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
               title={showAnimation ? 'Hide video player' : 'Expand exercise video'}
               className="w-14 h-12 sm:w-16 sm:h-14 rounded-xl overflow-hidden bg-zinc-900 border border-zinc-750/90 hover:border-amber-400/70 block relative cursor-pointer transition-all shadow-xs"
             >
-              <video
-                key={resolvedCdnUrl}
+              <OptimizedExerciseVideo
                 src={resolvedCdnUrl}
-                autoPlay
-                loop
-                muted
-                playsInline
                 className="w-full h-full object-cover object-center filter brightness-[0.90] contrast-[1.08] transition-transform duration-300 group-hover/thumb:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />
@@ -801,7 +793,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
                   <td className="py-2 px-1 text-center">
                     <button
                       type="button"
-                      onClick={() => handleToggleSetComplete(set.id)}
+                      onClick={() => handleToggleSetComplete(set.id, sIdx)}
                       className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer mx-auto ${
                         set.completed
                           ? 'bg-emerald-500/20 border-2 border-emerald-500 text-emerald-400 shadow-sm shadow-emerald-500/25 ring-1 ring-emerald-500/30'
@@ -1028,13 +1020,10 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             {/* Video Stage */}
             <div className="flex-1 w-full min-h-0 relative flex items-center justify-center bg-black overflow-hidden p-2 sm:p-4">
               {resolvedCdnUrl ? (
-                <video
+                <OptimizedExerciseVideo
                   src={resolvedCdnUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
                   controls
+                  priority
                   className="w-full h-full max-h-full max-w-full object-contain object-center filter brightness-[0.94] contrast-[1.06]"
                 />
               ) : (

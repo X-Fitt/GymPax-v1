@@ -6,9 +6,9 @@ export const EQUIPMENT_PLAN_CATEGORIES: {
   label: string;
 }[] = [
   { id: 'commercial_gym', label: 'Commercial Gym' },
+  { id: 'home_gym', label: 'Home Gym' },
   { id: 'cable_machine', label: 'Cable Machine' },
   { id: 'kettlebell_only', label: 'Kettlebell Only' },
-  { id: 'home_gym', label: 'Home Gym' },
   { id: 'free_weights_only', label: 'Free Weights Only' },
   { id: 'dumbbells_only', label: 'Dumbbells Only' },
   { id: 'bodyweight_only', label: 'Bodyweight Only' }

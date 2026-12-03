@@ -13,8 +13,8 @@ interface BottomNavProps {
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange }) => {
-  const renderNavItems = (isTopBar: boolean) => (
-    <div className="grid grid-cols-5 h-16 items-center max-w-md mx-auto">
+  const renderNavItems = () => (
+    <div className="grid grid-cols-5 h-14 items-center max-w-md mx-auto">
       {/* Tab 1: Home */}
       <button
         type="button"
@@ -25,8 +25,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange })
             : 'text-zinc-500 hover:text-zinc-300'
         }`}
       >
-        <LayoutDashboard className={`w-5 h-5 transition-transform ${currentTab === 'dashboard' ? 'scale-110 stroke-[2.5]' : ''}`} />
-        <span className="text-[10px] tracking-tight mt-1 font-sans">Home</span>
+        <LayoutDashboard className={`w-4.5 h-4.5 transition-transform ${currentTab === 'dashboard' ? 'scale-105 stroke-[2.5]' : ''}`} />
+        <span className="text-[10px] tracking-tight mt-0.5 font-sans">Home</span>
       </button>
 
       {/* Tab 2: Plans */}
@@ -39,24 +39,24 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange })
             : 'text-zinc-500 hover:text-zinc-300'
         }`}
       >
-        <CalendarRange className={`w-5 h-5 transition-transform ${currentTab === 'plans' ? 'scale-110 stroke-[2.5]' : ''}`} />
-        <span className="text-[10px] tracking-tight mt-1 font-sans">Plans</span>
+        <CalendarRange className={`w-4.5 h-4.5 transition-transform ${currentTab === 'plans' ? 'scale-105 stroke-[2.5]' : ''}`} />
+        <span className="text-[10px] tracking-tight mt-0.5 font-sans">Plans</span>
       </button>
 
-      {/* Tab 3: Center Elevated Workout Hero Action */}
-      <div className={`flex items-center justify-center ${isTopBar ? '' : '-mt-4'}`}>
+      {/* Tab 3: Center Workout Hero Action (Aligned inside bar so it never protrudes over page features) */}
+      <div className="flex items-center justify-center">
         <button
           type="button"
           onClick={() => onTabChange('workout')}
           title="Launch Workout Session"
           aria-label="Launch Workout Session"
-          className={`${isTopBar ? 'w-12 h-12' : 'w-13 h-13'} rounded-2xl flex flex-col items-center justify-center shadow-lg transition-transform active:scale-90 cursor-pointer border ${
+          className={`w-10 h-10 rounded-xl flex flex-col items-center justify-center shadow-md transition-transform active:scale-90 cursor-pointer border ${
             currentTab === 'workout'
-              ? 'bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-500 text-zinc-950 border-amber-300/80 shadow-[0_0_20px_rgba(245,158,11,0.5)]'
-              : 'bg-zinc-900 hover:bg-zinc-850 text-amber-400 border-zinc-700/80 shadow-[0_4px_16px_rgba(0,0,0,0.6)]'
+              ? 'bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-500 text-zinc-950 border-amber-300/80 shadow-[0_0_16px_rgba(245,158,11,0.45)]'
+              : 'bg-zinc-900 hover:bg-zinc-850 text-amber-400 border-zinc-700/80 shadow-[0_2px_10px_rgba(0,0,0,0.5)]'
           }`}
         >
-          <Dumbbell className="w-6 h-6 stroke-[2.2]" />
+          <Dumbbell className="w-5 h-5 stroke-[2.2]" />
         </button>
       </div>
 
@@ -70,8 +70,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange })
             : 'text-zinc-500 hover:text-zinc-300'
         }`}
       >
-        <TrendingUp className={`w-5 h-5 transition-transform ${currentTab === 'progress' ? 'scale-110 stroke-[2.5]' : ''}`} />
-        <span className="text-[10px] tracking-tight mt-1 font-sans">Progress</span>
+        <TrendingUp className={`w-4.5 h-4.5 transition-transform ${currentTab === 'progress' ? 'scale-105 stroke-[2.5]' : ''}`} />
+        <span className="text-[10px] tracking-tight mt-0.5 font-sans">Progress</span>
       </button>
 
       {/* Tab 5: Social (Athlete Community & IronFeed) */}
@@ -84,15 +84,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange })
             : 'text-zinc-500 hover:text-zinc-300'
         }`}
       >
-        <Users className={`w-5 h-5 transition-transform ${currentTab === 'community' ? 'scale-110 stroke-[2.5]' : ''}`} />
-        <span className="text-[10px] tracking-tight mt-1 font-sans">Social</span>
+        <Users className={`w-4.5 h-4.5 transition-transform ${currentTab === 'community' ? 'scale-105 stroke-[2.5]' : ''}`} />
+        <span className="text-[10px] tracking-tight mt-0.5 font-sans">Social</span>
       </button>
     </div>
   );
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-zinc-950/95 backdrop-blur-xl border-t border-zinc-800/80 px-2 pb-safe shadow-[0_-8px_24px_rgba(0,0,0,0.7)] select-none">
-      {renderNavItems(false)}
+    <nav className="fixed bottom-0 left-0 right-0 z-[10050] bg-zinc-950/95 backdrop-blur-xl border-t border-zinc-800/80 px-2 pb-safe shadow-[0_-6px_20px_rgba(0,0,0,0.65)] select-none">
+      {renderNavItems()}
     </nav>
   );
 };

@@ -93,7 +93,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const handleEndWarmup = () => {
     setIsWarmupActive(false);
     setIsWarmupEnded(true);
-    setWorkoutProgramStarted(true); // After warmup the gym workout program will start!
   };
 
   const handleStartGymWorkoutDirectly = () => {
@@ -169,23 +168,11 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       key: Date.now(),
       isBetweenExercises: !!isBetweenExercises
     });
-
-    // When transitioning between exercises, show the short popup description if not marked never show again
-    if (isBetweenExercises) {
-      try {
-        const isHidden = localStorage.getItem(STORAGE_KEY_HIDE_BETWEEN_TIMER_POPUP) === 'true';
-        if (!isHidden) {
-          setShowBetweenTimerModal(true);
-        }
-      } catch {
-        // ignore
-      }
-    }
   };
 
-  // Timer interval
+  // Timer interval — only runs after the user presses Start Gym Workout
   useEffect(() => {
-    if (isPaused) return;
+    if (!workoutProgramStarted || isPaused) return;
     const interval = setInterval(() => {
       setElapsed(prev => {
         const next = prev + 1;
@@ -197,7 +184,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [isPaused, workout]);
+  }, [workoutProgramStarted, isPaused, workout]);
 
   const formatElapsed = (totalSecs: number) => {
     const mins = Math.floor(totalSecs / 60);
@@ -468,23 +455,34 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     );
   }, 0);
 
+  const isSingleSelectedExercise = Boolean(
+    workout.isSingleExerciseSession ||
+      (workout.exercises.length === 1 && !workout.id.startsWith('w_quick_'))
+  );
+
   return (
-    <div className="fixed inset-0 z-50 bg-zinc-950 flex flex-col overflow-hidden text-zinc-100">
+    <div className="fixed inset-x-0 top-0 bottom-14 z-50 bg-zinc-950 flex flex-col overflow-hidden text-zinc-100">
       {/* Sticky Active Workout Top Bar */}
-      <div className="h-14 px-2.5 sm:px-4 border-b border-zinc-800/80 bg-zinc-900/90 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
+      <div className="min-h-14 py-1.5 px-2.5 sm:px-4 border-b border-zinc-800/80 bg-zinc-900/90 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
           <button
-            onClick={() => setShowCancelConfirm(true)}
+            onClick={() => {
+              if (isSingleSelectedExercise && completedSetsCount === 0) {
+                onCancelWorkout();
+                return;
+              }
+              setShowCancelConfirm(true);
+            }}
             className="p-1.5 -ml-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
             title="Cancel / Exit Workout"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <div className="min-w-0">
-            <h2 className="font-bold text-xs sm:text-base text-zinc-100 truncate max-w-[120px] xs:max-w-[170px] sm:max-w-md whitespace-nowrap">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-bold text-xs sm:text-base text-zinc-100 leading-tight break-words">
               {workout.title}
             </h2>
-            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 whitespace-nowrap mt-0.5">
               <span className="font-mono tabular-nums">{completedSetsCount}/{totalSetsCount} Sets</span>
               <span aria-hidden="true" className="text-zinc-600">·</span>
               <span>{workout.exercises.length} Exercises</span>
@@ -495,7 +493,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         {/* Stopwatch & Finish CTA */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Equipment Mode Switcher Pill */}
-          {onOpenEquipmentModal && (
+          {!isSingleSelectedExercise && onOpenEquipmentModal && (
             <button
               onClick={onOpenEquipmentModal}
               title={`Training Setup: ${EQUIPMENT_ENVIRONMENTS[currentEnvironment]?.title}. Tap to change.`}
@@ -506,34 +504,36 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             </button>
           )}
 
-          {/* Between-Exercises & Auto-Rest Timer Pill */}
-          <div className="hidden md:flex items-center bg-zinc-850 border border-zinc-700/60 rounded-lg p-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setAutoRestTimerEnabled(!autoRestTimerEnabled)}
-              title={autoRestTimerEnabled ? "Between-Exercises Timer: ON (Tap to turn OFF)" : "Between-Exercises Timer: OFF (Tap to turn ON)"}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                autoRestTimerEnabled
-                  ? 'bg-amber-400 text-zinc-950 font-bold shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Timer className="w-3.5 h-3.5" />
-              <span>Auto-Timer: {autoRestTimerEnabled ? `${settings.defaultRestSeconds || 90}s` : 'Off'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowBetweenTimerModal(true)}
-              title="Between Exercises Timer Info & Settings"
-              className="p-1 rounded-md text-zinc-400 hover:text-amber-400 hover:bg-zinc-750 transition-colors cursor-pointer shrink-0"
-              aria-label="Between exercises timer info and settings"
-            >
-              <Info className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {/* Between-Exercises & Auto-Rest Timer Pill (only shown once workout starts) */}
+          {workoutProgramStarted && (
+            <div className="hidden md:flex items-center bg-zinc-850 border border-zinc-700/60 rounded-lg p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAutoRestTimerEnabled(!autoRestTimerEnabled)}
+                title={autoRestTimerEnabled ? "Between-Exercises Timer: ON (Tap to turn OFF)" : "Between-Exercises Timer: OFF (Tap to turn ON)"}
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  autoRestTimerEnabled
+                    ? 'bg-amber-400 text-zinc-950 font-bold shadow-sm'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5" />
+                <span>Auto-Timer: {autoRestTimerEnabled ? `${settings.defaultRestSeconds || 90}s` : 'Off'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBetweenTimerModal(true)}
+                title="Between Exercises Timer Info & Settings"
+                className="p-1 rounded-md text-zinc-400 hover:text-amber-400 hover:bg-zinc-750 transition-colors cursor-pointer shrink-0"
+                aria-label="Between exercises timer info and settings"
+              >
+                <Info className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Quick jump to Warmup and Stretch (only shown before workout starts) */}
-          {!workoutProgramStarted && (
+          {!isSingleSelectedExercise && !workoutProgramStarted && (
             <button
               onClick={handleScrollToWarmup}
               title="Warmup and Stretch (Optional)"
@@ -544,8 +544,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             </button>
           )}
 
-          {/* Live Heart Rate from connected fitness tracker */}
-          {connectedHeartRate ? (
+          {/* Live Heart Rate from connected fitness tracker (Stage 2 feature - hidden in Stage 1) */}
+          {false && connectedHeartRate ? (
             <button
               onClick={onOpenTracker}
               title="Connected Tracker Stream - Tap to inspect"
@@ -556,36 +556,20 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             </button>
           ) : null}
 
-          {/* Active timer badge */}
-          <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg shrink-0 whitespace-nowrap">
-            <button
-              onClick={() => setIsPaused(!isPaused)}
-              className="text-amber-400 hover:text-amber-300 cursor-pointer p-0.5"
-              title={isPaused ? 'Resume Timer' : 'Pause Timer'}
-            >
-              {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5" />}
-            </button>
-            <span className="font-mono text-xs font-bold text-zinc-200 tabular-nums">
-              {formatElapsed(elapsed)}
-            </span>
-          </div>
-
           {/* Option to cancel workout during session */}
           <button
             type="button"
-            onClick={() => setShowCancelConfirm(true)}
+            onClick={() => {
+              if (isSingleSelectedExercise && completedSetsCount === 0) {
+                onCancelWorkout();
+                return;
+              }
+              setShowCancelConfirm(true);
+            }}
             className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 text-zinc-300 font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[34px] flex items-center justify-center"
             title="End and cancel this workout session"
           >
             Cancel
-          </button>
-
-          {/* Option to finish workout session */}
-          <button
-            onClick={() => setShowFinishConfirm(true)}
-            className="px-3 sm:px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs uppercase tracking-wider transition-transform active:scale-95 cursor-pointer shadow-sm whitespace-nowrap shrink-0 min-h-[34px] flex items-center justify-center"
-          >
-            Finish
           </button>
         </div>
       </div>
@@ -614,7 +598,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* Main Exercise Logger Feed */}
       <div className="flex-1 overflow-y-auto p-3 sm:p-5 max-w-3xl w-full mx-auto space-y-4 pb-32">
         {/* Adaptive Equipment Warning / Action Banner */}
-        {incompatibleCount > 0 && (
+        {!isSingleSelectedExercise && incompatibleCount > 0 && (
           <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-zinc-100 shadow-lg animate-in fade-in">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0 text-lg">
@@ -652,8 +636,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           </div>
         )}
 
-        {/* Wearable Biometric Recovery Adaptation Notice */}
-        {workout.wearableAdaptation && (
+        {/* Wearable Biometric Recovery Adaptation Notice (Stage 2 feature - hidden in Stage 1) */}
+        {workout.wearableAdaptation && false && (
           <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-zinc-100 shadow-sm animate-in fade-in">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
@@ -661,13 +645,13 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               </div>
               <div>
                 <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5 flex-wrap">
-                  <span>{workout.wearableAdaptation.deviceName} Recovery Adaptation</span>
+                  <span>{workout.wearableAdaptation?.deviceName} Recovery Adaptation</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">
-                    -{workout.wearableAdaptation.volumeReductionPercent}% Volume
+                    -{workout.wearableAdaptation?.volumeReductionPercent}% Volume
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-300 mt-0.5">
-                  &ldquo;{workout.wearableAdaptation.summary}&rdquo;
+                  &ldquo;{workout.wearableAdaptation?.summary}&rdquo;
                 </p>
               </div>
             </div>
@@ -683,8 +667,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           </div>
         )}
 
-        {/* Dedicated Warmup and Stretch Section (shown before starting, removed once user starts workout) */}
-        {!workoutProgramStarted && (
+        {/* Dedicated Warmup and Stretch Section */}
+        {!isSingleSelectedExercise && (
           <div ref={warmupCoachRef}>
             <WarmupCoach
               exercises={workout.exercises}
@@ -803,8 +787,22 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           </div>
         ) : (
           <>
-            {/* Minimalistic Enable / Disable Timer Control on top of exercises */}
-            <div className="flex items-center justify-end">
+            {/* Minimalistic Between Workouts Rest Timer Card & Control on top of exercises */}
+            <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-900/60 border border-zinc-800/80 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="text-xs font-bold text-zinc-200 leading-tight">
+                  Between Workouts Rest Timer
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBetweenTimerModal(true)}
+                  className="p-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-750 border border-zinc-700/70 text-amber-400 hover:text-amber-300 transition-colors cursor-pointer shrink-0 flex items-center justify-center"
+                  title="Why rest is important & how to use the rest timer"
+                  aria-label="Rest timer guidance and information"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -812,9 +810,17 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   setAutoRestTimerEnabled(next);
                   if (!next) {
                     setRestTimerState(null);
+                  } else {
+                    const activeEx = workout.exercises[activeExerciseIndex] || workout.exercises[0];
+                    setRestTimerState({
+                      name: activeEx?.name || workout.title || 'Next Exercise',
+                      seconds: activeEx?.restSeconds || settings.defaultRestSeconds || 90,
+                      key: Date.now(),
+                      isBetweenExercises: true
+                    });
                   }
                 }}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer border ${
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer border shrink-0 whitespace-nowrap ${
                   !autoRestTimerEnabled
                     ? 'border-orange-500 hover:border-orange-400 ring-1 ring-orange-500/30 bg-zinc-900/90 hover:bg-zinc-850 text-orange-400 hover:text-orange-300 shadow-xs'
                     : 'border-red-500 hover:border-red-400 ring-1 ring-red-500/30 bg-zinc-900/90 hover:bg-zinc-850 text-red-400 hover:text-red-300 shadow-xs'
@@ -825,7 +831,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                     : 'Enable rest timer between exercises'
                 }
               >
-                <Timer className={`w-3.5 h-3.5 ${!autoRestTimerEnabled ? 'text-orange-400' : 'text-red-400'}`} />
+                <Timer className={`w-3.5 h-3.5 shrink-0 ${!autoRestTimerEnabled ? 'text-orange-400' : 'text-red-400'}`} />
                 <span>{!autoRestTimerEnabled ? 'Enable Timer' : 'Disable Timer'}</span>
               </button>
             </div>
@@ -867,6 +873,43 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
 
         {/* Completion & Session Control Section */}
         <div className="pt-3 space-y-3">
+          {/* Overall Workout Timer at the bottom of the workout page */}
+          {workoutProgramStarted && (
+            <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800/90 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+                  <Timer className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">
+                    Overall Workout Timer
+                  </div>
+                  <div className="font-mono text-base sm:text-lg font-bold text-zinc-100 tabular-nums leading-tight">
+                    {formatElapsed(elapsed)}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPaused(!isPaused)}
+                className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-750 border border-zinc-700/80 text-xs font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                title={isPaused ? 'Resume Workout Timer' : 'Pause Workout Timer'}
+              >
+                {isPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Resume</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
           {workoutProgramStarted && (
             <button
               type="button"
@@ -874,7 +917,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               className="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition-transform active:scale-[0.99] cursor-pointer shadow-lg shadow-amber-500/20 whitespace-nowrap"
             >
               <CheckCircle2 className="w-5 h-5 shrink-0" />
-              <span>Workout Complete</span>
+              <span>Complete Workout Session</span>
             </button>
           )}
 

@@ -64,8 +64,8 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
   // Pro Subscription status & quota calculation
   const isPro = subscription?.isPro ?? false;
   const maxAllowedPhotos = getUserPhotoLimit(isPro);
-  const isLimitReached = currentPhotosCount >= maxAllowedPhotos;
-  const remainingSlots = Math.max(0, maxAllowedPhotos - currentPhotosCount);
+  const isLimitReached = !isPro && currentPhotosCount >= MAX_FREE_PHOTOS;
+  const remainingSlots = isPro ? Number.POSITIVE_INFINITY : Math.max(0, MAX_FREE_PHOTOS - currentPhotosCount);
 
   // Pro Upload Options
   const [highDefMode, setHighDefMode] = useState<boolean>(false);
@@ -320,8 +320,8 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
       return;
     }
 
-    if (remainingSlots < 2) {
-      setErrorMessage(`You only have ${remainingSlots} photo slot left. Maximum limit is ${maxAllowedPhotos}.`);
+    if (!isPro && remainingSlots < 2) {
+      setErrorMessage(`You only have ${remainingSlots} photo slot left. Free members can upload up to ${MAX_FREE_PHOTOS} photos.`);
       return;
     }
 
@@ -380,7 +380,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
                 {isPro ? (
                   <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-black text-[9px] uppercase tracking-wider flex items-center gap-1 shadow-xs">
                     <Zap className="w-2.5 h-2.5 fill-current" />
-                    PRO (Max {MAX_PRO_PHOTOS})
+                    PRO (Unlimited)
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono text-[9px] uppercase tracking-wider">
@@ -389,7 +389,9 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
                 )}
               </div>
               <span className="text-xs text-zinc-400 font-mono">
-                {currentPhotosCount} / {maxAllowedPhotos} photos used ({remainingSlots} remaining)
+                {isPro
+                  ? `${currentPhotosCount} photos uploaded (Unlimited Pro uploads)`
+                  : `${currentPhotosCount} / ${MAX_FREE_PHOTOS} photos used (${remainingSlots} remaining)`}
               </span>
             </div>
           </div>
@@ -418,13 +420,14 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
             <p className="text-[11px] leading-relaxed">
               {isPro ? (
                 <>
-                  <strong className="text-amber-300">Pro Subscribed Plan:</strong> Upload options active, capped at{' '}
-                  <span className="font-mono font-bold text-zinc-100">{MAX_PRO_PHOTOS} photos</span>.
+                  <strong className="text-amber-300">Pro Subscribed Plan:</strong> Upload options active with{' '}
+                  <span className="font-mono font-bold text-zinc-100">unlimited photos</span>.
                 </>
               ) : (
                 <>
-                  <strong className="text-zinc-200">Non-Subscribers:</strong> Limited to{' '}
-                  <span className="font-mono font-bold text-amber-400">10 photos</span> maximum.
+                  <strong className="text-zinc-200">Free Members:</strong> Upload up to{' '}
+                  <span className="font-mono font-bold text-amber-400">{MAX_FREE_PHOTOS} photos</span>. Pro members can upload{' '}
+                  <span className="font-mono font-bold text-amber-400">unlimited photos</span>.
                 </>
               )}
             </p>
@@ -436,7 +439,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
               onClick={onOpenProModal}
               className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-[10px] font-bold uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
             >
-              Get 50 with Pro
+              Get Unlimited with Pro
             </button>
           )}
         </div>
@@ -447,15 +450,11 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
             <div className="flex items-center gap-2 font-bold text-amber-300">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
               <span>
-                {isPro
-                  ? `Pro Limit Reached (${MAX_PRO_PHOTOS} / ${MAX_PRO_PHOTOS} Photos)`
-                  : `Free Limit Reached (${MAX_FREE_PHOTOS} / ${MAX_FREE_PHOTOS} Photos)`}
+                {`Free Limit Reached (${MAX_FREE_PHOTOS} / ${MAX_FREE_PHOTOS} Photos)`}
               </span>
             </div>
             <p className="text-zinc-300 leading-relaxed">
-              {isPro
-                ? `Your Pro profile is limited to a maximum of ${MAX_PRO_PHOTOS} photos. Delete any older photo below to free up a slot and immediately upload a new one.`
-                : `Non-subscribers can upload only ${MAX_FREE_PHOTOS} photos. You can delete an older photo below to upload a new one, or upgrade to Pro to unlock up to ${MAX_PRO_PHOTOS} photos.`}
+              {`Free members can upload up to ${MAX_FREE_PHOTOS} photos. You can delete an older photo below to upload a new one, or upgrade to Pro to unlock unlimited photos.`}
             </p>
 
             {/* In-Modal Photo List with Direct Delete Option */}
@@ -661,7 +660,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
                 </div>
 
                 <span className="text-[10px] font-mono text-zinc-500">
-                  {isPro ? 'Pro Upload Perks Active' : 'Non-subscribers: Max 10 photos'}
+                  {isPro ? 'Pro: Unlimited Photos Active' : `Free members: Max ${MAX_FREE_PHOTOS} photos`}
                 </span>
               </div>
             </div>
@@ -1019,7 +1018,9 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
                       ? 'AI Checking Safety...'
                       : singleModeration?.flaggedAsNotAllowed
                       ? 'Image Flagged · Not Allowed'
-                      : `Save Photo (${remainingSlots - 1} slots left)`}
+                      : isPro
+                      ? 'Save Photo (Unlimited Pro)'
+                      : `Save Photo (${Math.max(0, remainingSlots - 1)} slots left)`}
                   </button>
                 </div>
               </form>
@@ -1044,7 +1045,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
                 />
 
                 <p className="text-xs text-zinc-400">
-                  Upload both your Before and After photos together to configure your side-by-side comparison in one step (uses 2 of your {maxAllowedPhotos} photo slots).
+                  Upload both your Before and After photos together to configure your side-by-side comparison in one step ({isPro ? 'Unlimited Pro photo slots' : `uses 2 of your ${MAX_FREE_PHOTOS} photo slots`}).
                 </p>
 
                 {/* Side-by-Side Upload Cards */}

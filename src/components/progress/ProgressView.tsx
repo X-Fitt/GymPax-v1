@@ -180,6 +180,19 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
     if (onUpdatePlan) {
       onUpdatePlan(updated);
     }
+    setMainTab('progress');
+    const scrollToTopOfAnalytics = () => {
+      const topEl = document.getElementById('physique-strength-analytics-top');
+      if (topEl) {
+        topEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.documentElement.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    scrollToTopOfAnalytics();
+    requestAnimationFrame(scrollToTopOfAnalytics);
+    setTimeout(scrollToTopOfAnalytics, 50);
   };
 
   // Calculate aggregates
@@ -234,7 +247,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   }, [workoutHistory, historySearchQuery]);
 
   return (
-    <div className="max-w-4xl mx-auto px-3 sm:px-6 py-5 space-y-5 text-zinc-100 font-sans">
+    <div id="physique-strength-analytics-top" className="max-w-4xl mx-auto px-3 sm:px-6 py-5 space-y-5 text-zinc-100 font-sans">
       {mainTab === 'progress' && (
         <div className="space-y-5 min-w-0 w-full">
           {/* Clean Minimal Header */}

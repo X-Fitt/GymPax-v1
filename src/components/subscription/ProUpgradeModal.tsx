@@ -260,11 +260,11 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                   </h3>
                   <p className="text-xs text-zinc-400">
                     {isLifetime
-                      ? 'Plan: Pro Lifetime ($69.99 one-time) · Lifetime All-Access'
+                      ? 'Plan: Pro Lifetime ($69.99 lifetime) · Lifetime All-Access'
                       : `Last Payment: ${
                           isYearly
-                            ? 'Pro Yearly ($22.99/yr · Saving 35%)'
-                            : 'Pro Monthly ($2.99/mo)'
+                            ? 'Pro Yearly ($22.99/year · 35% savings)'
+                            : 'Pro Monthly ($2.99/month)'
                         } · Cycle ends: ${formattedCycleEndDate}`}
                   </p>
                 </div>
@@ -292,7 +292,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
           ) : (
             /* Upgrade Flow */
             <>
-              {/* Billing Options Selector: Pro Monthly $2.99, Pro Yearly $22.99 (Saving 35%), Pro Lifetime $69.99 */}
+              {/* Billing Options Selector: $2.99/month, $22.99/year (35% savings), $69.99 lifetime */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {/* Pro Monthly Card */}
                 <button
@@ -317,17 +317,17 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                         {billingPeriod === 'monthly' && <div className="w-1.5 h-1.5 rounded-full bg-zinc-950" />}
                       </div>
                     </div>
-                    <div className="mt-1 flex items-baseline gap-1">
-                      <span className="font-mono text-2xl font-black text-zinc-100">$2.99</span>
-                      <span className="text-[11px] text-zinc-400 font-semibold">/ mo</span>
+                    <div className="mt-1 flex items-baseline gap-0.5 flex-wrap">
+                      <span className="font-mono text-xl sm:text-2xl font-black text-zinc-100">$2.99</span>
+                      <span className="text-[11px] text-zinc-400 font-semibold">/month</span>
                     </div>
                   </div>
                   <p className="text-[10px] text-zinc-400 mt-1.5 leading-snug">
-                    Billed monthly · Cancel anytime
+                    $2.99/month · Billed monthly
                   </p>
                 </button>
 
-                {/* Pro Yearly Card (Saving 35%) */}
+                {/* Pro Yearly Card (35% Savings) */}
                 <button
                   type="button"
                   onClick={() => setBillingPeriod('yearly')}
@@ -338,7 +338,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                   }`}
                 >
                   <div className="absolute -top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-black font-mono text-[9px] uppercase tracking-wider shadow-sm">
-                    SAVING 35%
+                    35% SAVINGS
                   </div>
                   <div>
                     <div className="flex items-center justify-between pb-1">
@@ -354,13 +354,13 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                         {billingPeriod === 'yearly' && <div className="w-1.5 h-1.5 rounded-full bg-zinc-950" />}
                       </div>
                     </div>
-                    <div className="mt-1 flex items-baseline gap-1 flex-wrap">
-                      <span className="font-mono text-2xl font-black text-amber-400">$22.99</span>
-                      <span className="text-[11px] text-zinc-300 font-semibold">/ yr</span>
+                    <div className="mt-1 flex items-baseline gap-0.5 flex-wrap">
+                      <span className="font-mono text-xl sm:text-2xl font-black text-amber-400">$22.99</span>
+                      <span className="text-[11px] text-zinc-300 font-semibold">/year</span>
                     </div>
                   </div>
                   <p className="text-[10px] text-amber-300/90 mt-1.5 font-mono font-medium leading-snug">
-                    Billed annually · Saving 35% (~$1.92/mo)
+                    $22.99/year · 35% savings (~$1.92/mo)
                   </p>
                 </button>
 
@@ -375,7 +375,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                   }`}
                 >
                   <div className="absolute -top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-emerald-500 text-zinc-950 font-black font-mono text-[9px] uppercase tracking-wider shadow-sm">
-                    ONE-TIME
+                    LIFETIME
                   </div>
                   <div>
                     <div className="flex items-center justify-between pb-1">
@@ -391,33 +391,33 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                         {billingPeriod === 'lifetime' && <div className="w-1.5 h-1.5 rounded-full bg-zinc-950" />}
                       </div>
                     </div>
-                    <div className="mt-1 flex items-baseline gap-1">
-                      <span className="font-mono text-2xl font-black text-zinc-100">$69.99</span>
-                      <span className="text-[11px] text-zinc-400 font-semibold">once</span>
+                    <div className="mt-1 flex items-baseline gap-1 flex-wrap">
+                      <span className="font-mono text-xl sm:text-2xl font-black text-zinc-100">$69.99</span>
+                      <span className="text-[11px] text-zinc-400 font-semibold">lifetime</span>
                     </div>
                   </div>
                   <p className="text-[10px] text-zinc-400 mt-1.5 leading-snug">
-                    Pay once · Lifetime Pro access forever
+                    $69.99 lifetime · Pay once forever
                   </p>
                 </button>
               </div>
 
               {/* Price Headline Summary */}
               <div className="text-center py-2.5 bg-zinc-950/60 rounded-2xl border border-zinc-800/80 p-3">
-                <div className="flex items-baseline justify-center gap-2 flex-wrap">
-                  <span className="font-mono text-3xl sm:text-4xl font-extrabold text-zinc-100">
+                <div className="flex items-baseline justify-center gap-1.5 flex-wrap">
+                  <span className="font-mono text-2xl sm:text-3xl font-extrabold text-zinc-100">
                     {billingPeriod === 'yearly'
-                      ? '$22.99'
+                      ? '$22.99/year'
                       : billingPeriod === 'lifetime'
-                      ? '$69.99'
-                      : '$2.99'}
+                      ? '$69.99 lifetime'
+                      : '$2.99/month'}
                   </span>
                   <span className="text-xs text-zinc-300 font-semibold">
                     {billingPeriod === 'yearly'
-                      ? '/ year · Saving 35% (billed annually)'
+                      ? '· 35% savings (billed annually)'
                       : billingPeriod === 'lifetime'
-                      ? 'one-time payment · Lifetime Pro'
-                      : '/ month (billed monthly)'}
+                      ? '· One-time payment · Lifetime Pro'
+                      : '· Billed monthly'}
                   </span>
                 </div>
               </div>
@@ -478,10 +478,10 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                   <span>
                     Proceed to Payment ·{' '}
                     {billingPeriod === 'yearly'
-                      ? '$22.99 / year (Save 35%)'
+                      ? '$22.99/year (35% Savings)'
                       : billingPeriod === 'lifetime'
                       ? '$69.99 Lifetime'
-                      : '$2.99 / month'}
+                      : '$2.99/month'}
                   </span>
                   <ArrowRight className="w-4 h-4 stroke-[3]" />
                 </>
@@ -562,7 +562,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                 <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
                   <span className="text-zinc-400">Last Payment Method</span>
                   <span className="font-semibold text-zinc-100">
-                    {isYearly ? 'Pro Yearly ($22.99/year · Saving 35%)' : 'Pro Monthly ($2.99/month)'}
+                    {isYearly ? 'Pro Yearly ($22.99/year · 35% savings)' : 'Pro Monthly ($2.99/month)'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between pb-2 border-b border-zinc-800">

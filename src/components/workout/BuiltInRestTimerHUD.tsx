@@ -138,10 +138,85 @@ export const BuiltInRestTimerHUD: React.FC<BuiltInRestTimerHUDProps> = ({
 
   const tip = getCoachingTip();
 
-  // Floating Minimized Indicator Pill
+  // Draggable floating position state (starts centered at 0, 0 offset from screen center)
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const offsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    initialX: number;
+    initialY: number;
+  } | null>(null);
+
+  const applyTransform = (x: number, y: number) => {
+    if (containerRef.current) {
+      containerRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    }
+  };
+
+  useEffect(() => {
+    applyTransform(offsetRef.current.x, offsetRef.current.y);
+  }, [isMinimized]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Allow normal clicks/taps on buttons inside the floating timer
+    if ((e.target as HTMLElement).closest('button')) {
+      return;
+    }
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      initialX: offsetRef.current.x,
+      initialY: offsetRef.current.y
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current || dragStateRef.current.pointerId !== e.pointerId) {
+      return;
+    }
+    const dx = e.clientX - dragStateRef.current.startX;
+    const dy = e.clientY - dragStateRef.current.startY;
+
+    const maxX = typeof window !== 'undefined' ? Math.max(100, window.innerWidth * 0.45) : 300;
+    const maxY = typeof window !== 'undefined' ? Math.max(120, window.innerHeight * 0.42) : 350;
+
+    const nextX = Math.max(-maxX, Math.min(maxX, dragStateRef.current.initialX + dx));
+    const nextY = Math.max(-maxY, Math.min(maxY, dragStateRef.current.initialY + dy));
+
+    offsetRef.current = { x: nextX, y: nextY };
+    applyTransform(nextX, nextY);
+  };
+
+  const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStateRef.current && dragStateRef.current.pointerId === e.pointerId) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      dragStateRef.current = null;
+    }
+  };
+
+  // Floating Minimized Indicator Pill (Centered & Draggable)
   if (isMinimized) {
     return (
-      <div className="fixed bottom-24 right-4 z-50 bg-zinc-900/95 border border-orange-500 ring-1 ring-orange-500/30 rounded-2xl px-3.5 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.9),0_0_20px_rgba(249,115,22,0.25)] backdrop-blur-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2">
+      <div
+        ref={containerRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUpOrCancel}
+        onPointerCancel={handlePointerUpOrCancel}
+        className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] touch-none select-none cursor-grab active:cursor-grabbing bg-zinc-900/95 border border-orange-500 ring-1 ring-orange-500/30 rounded-2xl px-3.5 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.9),0_0_20px_rgba(249,115,22,0.25)] backdrop-blur-xl flex items-center gap-3"
+      >
         {/* Mini circular progress indicator */}
         <div className="relative w-8 h-8 flex items-center justify-center">
           <svg className="w-8 h-8 -rotate-90 transform" viewBox="0 0 36 36">
@@ -217,25 +292,34 @@ export const BuiltInRestTimerHUD: React.FC<BuiltInRestTimerHUDProps> = ({
     );
   }
 
-  // Floating Rest Timer Popup HUD
+  // Floating Rest Timer Popup HUD (Centered on screen & Draggable with finger)
   return (
-    <div className="sticky top-2 z-40 mx-3 sm:mx-auto mt-2.5 mb-1 max-w-3xl w-[calc(100%-1.5rem)] sm:w-full rounded-2xl bg-zinc-900/95 border border-orange-500 ring-1 ring-orange-500/30 shadow-[0_20px_50px_rgba(0,0,0,0.9),0_0_25px_rgba(249,115,22,0.22)] backdrop-blur-xl overflow-hidden transition-all animate-in fade-in zoom-in-95 duration-200">
+    <div
+      ref={containerRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUpOrCancel}
+      onPointerCancel={handlePointerUpOrCancel}
+      className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] touch-none select-none cursor-grab active:cursor-grabbing max-w-xl w-[calc(100%-1.5rem)] sm:w-[92%] rounded-2xl bg-zinc-900/95 border border-orange-500 ring-1 ring-orange-500/30 shadow-[0_25px_60px_rgba(0,0,0,0.95),0_0_30px_rgba(249,115,22,0.28)] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Touch / Finger Drag Handle Indicator */}
+      <div className="pt-2 pb-0.5 flex flex-col items-center justify-center pointer-events-none">
+        <div className="w-10 h-1 rounded-full bg-zinc-700/90" />
+      </div>
+
       {/* Top Banner Row */}
-      <div className="px-3.5 sm:px-4 py-2 max-w-3xl mx-auto flex items-center justify-end gap-2">
+      <div className="px-3.5 sm:px-4 py-2 max-w-3xl mx-auto flex items-start sm:items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 flex-1">
+          <span className="w-fit px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/30 text-amber-300 font-mono text-[10px] font-bold uppercase tracking-wider shrink-0">
+            Between exercises rest timer
+          </span>
+          <span className="text-xs sm:text-sm font-semibold text-zinc-100 break-words leading-snug">
+            {exerciseName}
+          </span>
+        </div>
 
         {/* Right Header Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
-          {onToggleAutoTimer && (
-            <button
-              type="button"
-              onClick={onToggleAutoTimer}
-              className="px-2 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-750 border border-zinc-700/70 text-[11px] font-medium text-zinc-300 hover:text-amber-400 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              title={autoTimerEnabled ? 'Disable timer between exercises' : 'Enable timer between exercises'}
-            >
-              <Timer className="w-3 h-3 text-amber-400 shrink-0" />
-              <span>{autoTimerEnabled ? 'Disable Timer' : 'Enable Timer'}</span>
-            </button>
-          )}
           {onOpenBetweenTimerModal && (
             <button
               type="button"
@@ -397,14 +481,23 @@ export const BuiltInRestTimerHUD: React.FC<BuiltInRestTimerHUDProps> = ({
             <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
           </button>
 
-          {/* Primary Skip / Ready Button */}
-          <button
-            onClick={onDismiss}
-            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-amber-400/20 transition-transform active:scale-95"
-          >
-            <Zap className="w-3.5 h-3.5 fill-current" />
-            <span>Ready to Lift</span>
-          </button>
+          {/* Primary Skip / Ready Button with small "Disable Timer" text underneath */}
+          <div className="flex-1 sm:flex-none flex flex-col items-center">
+            <button
+              onClick={onDismiss}
+              className="w-full px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-amber-400/20 transition-transform active:scale-95"
+            >
+              <Zap className="w-3.5 h-3.5 fill-current" />
+              <span>Ready to Lift</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => (onToggleAutoTimer ? onToggleAutoTimer() : onDismiss())}
+              className="mt-1 text-[10px] font-medium text-zinc-400 hover:text-red-400 transition-colors cursor-pointer leading-tight"
+            >
+              Disable Timer
+            </button>
+          </div>
         </div>
       </div>
 

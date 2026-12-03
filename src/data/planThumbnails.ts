@@ -1,4 +1,4 @@
-import { WorkoutPlan } from '../types';
+import { WorkoutPlan, EquipmentPlanCategory, MuscleGroup } from '../types';
 
 export interface PlanThumbnailSpec {
   url: string;
@@ -613,7 +613,7 @@ export const UNIQUE_PLAN_THUMBNAIL_MAP: Record<string, PlanThumbnailSpec> = {
 
   // HOME GYM (4 Plans)
   equip_home_gym_upper_lower: {
-    url: '/assets/garage_home_gym.jpg',
+    url: '/assets/barbell_deadlift_platform.jpg',
     subject: 'Garage Iron Home Gym Setup · Power Rack, Barbell, Adjustable Bench & Stall Mats',
     focusTag: 'Garage Home Gym',
     motif: 'rack',
@@ -643,28 +643,28 @@ export const UNIQUE_PLAN_THUMBNAIL_MAP: Record<string, PlanThumbnailSpec> = {
 
   // FREE WEIGHTS ONLY (4 Plans)
   equip_free_weights_hypertrophy_split: {
-    url: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_hypertrophy_split&focus=pure_iron_barbell_dumbbell_hypertrophy',
+    url: '/assets/dumbbell_incline_chest.jpg',
     subject: 'Pure Iron 4-Day Free-Weight Split · 100% Barbell & Dumbbell Hypertrophy',
     focusTag: 'Free Weights Split',
     motif: 'barbell',
     accentHex: '#f59e0b'
   },
   equip_free_weights_silver_era_full_body: {
-    url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_silver_era_full_body&focus=silver_era_barbell_dumbbell_full_body',
+    url: 'https://images.unsplash.com/photo-1571019613531-fbeaeb790845?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_silver_era_full_body&focus=silver_era_barbell_dumbbell_full_body',
     subject: 'Old-School Silver Era Full Body · Classic Barbell & Dumbbell Mass',
     focusTag: 'Silver Era Free Weights',
     motif: 'plates',
     accentHex: '#d97706'
   },
   equip_free_weights_ppl_overload: {
-    url: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_ppl_overload&focus=free_weight_ppl_barbell_dumbbell',
+    url: 'https://images.unsplash.com/photo-1517964603305-11c0f6f66012?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_ppl_overload&focus=free_weight_ppl_barbell_dumbbell',
     subject: 'Free-Weights Push / Pull / Legs · Zero Machines, Pure Barbell & Dumbbell Load',
     focusTag: 'Free Weights PPL',
     motif: 'barbell',
     accentHex: '#fbbf24'
   },
   equip_free_weights_phul_strength: {
-    url: 'https://images.unsplash.com/photo-1534367507873-d2d7e24c797f?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_phul_strength&focus=barbell_dumbbell_power_hypertrophy_ul',
+    url: 'https://images.unsplash.com/photo-1544033527-b192daee1f5b?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_phul_strength&focus=barbell_dumbbell_power_hypertrophy_ul',
     subject: 'Free-Weight Power & Hypertrophy (PHUL) · Heavy Barbells & High-Rep Dumbbells',
     focusTag: 'Free Weights PHUL',
     motif: 'dumbbell',
@@ -761,7 +761,7 @@ export const UNIQUE_PLAN_THUMBNAIL_MAP: Record<string, PlanThumbnailSpec> = {
 
   // COMMERCIAL GYM (4 Plans)
   equip_commercial_gym_pro_ppl: {
-    url: 'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_pro_ppl',
+    url: 'https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_pro_ppl',
     subject: 'Commercial Gym 6-Day Pro PPL · Barbells, Plate-Loaded Machines & Cables',
     focusTag: 'Commercial Gym Pro PPL',
     motif: 'rack',
@@ -775,7 +775,7 @@ export const UNIQUE_PLAN_THUMBNAIL_MAP: Record<string, PlanThumbnailSpec> = {
     accentHex: '#f97316'
   },
   equip_commercial_gym_arnold_golden_split: {
-    url: 'https://images.unsplash.com/photo-1581009137042-c552e485697a?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_arnold_golden_split',
+    url: 'https://images.unsplash.com/photo-1561214078-f3247647fc5e?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_arnold_golden_split',
     subject: 'Commercial Gym Antagonist Split · Chest/Back, Delts/Arms & Legs',
     focusTag: 'Commercial Antagonist Split',
     motif: 'barbell',
@@ -830,15 +830,623 @@ function hashString(input: string): number {
 }
 
 /**
- * Resolves a guaranteed unique, non-repeating high-definition thumbnail URL
- * clearly representing the workout plan name and training focus.
+ * Curated photography pools for every (EquipmentPlanCategory, MuscleGroup) combination.
+ * Every image in each pool visually depicts BOTH the selected equipment setup AND the selected muscle group.
  */
-export function getUniquePlanThumbnailUrl(planOrId: WorkoutPlan | string): string {
+export const EQUIPMENT_MUSCLE_THUMBNAIL_POOLS: Record<
+  EquipmentPlanCategory,
+  Partial<Record<MuscleGroup, string[]>>
+> = {
+  commercial_gym: {
+    'Full Body': [
+      'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_pro_ppl',
+      'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_upper_lower_hypertrophy',
+      'https://images.unsplash.com/photo-1581009137042-c552e485697a?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_arnold_golden_split',
+      'https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_commercial_gym_full_body_machines_iron'
+    ],
+    Chest: [
+      'https://images.unsplash.com/photo-1532029837206-abbe2b7620e3?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_clavicular_shelf&focus=incline_chest_clavicular_shelf',
+      'https://images.unsplash.com/photo-1584466977773-e625c37cdd50?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_power_mass&focus=heavy_barbell_bench_chest_mass',
+      'https://images.unsplash.com/photo-1597452485669-2c7bb5fef90d?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_3d_stretch&focus=cable_fly_inner_chest_stretch',
+      'https://images.unsplash.com/photo-1581009137042-c552e485697a?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_golden_era&focus=golden_era_chest_pullover_flye'
+    ],
+    Back: [
+      '/assets/back_muscle_1.jpg',
+      '/assets/back_muscle_2.jpg',
+      '/assets/back_muscle_3.jpg',
+      '/assets/back_muscle_4.jpg'
+    ],
+    Shoulders: [
+      '/assets/shoulder_muscle_1.jpg',
+      '/assets/shoulder_muscle_2.jpg',
+      '/assets/shoulder_muscle_3.jpg',
+      '/assets/shoulder_muscle_4.jpg'
+    ],
+    Biceps: [
+      '/assets/biceps_muscle_1.jpg',
+      '/assets/biceps_muscle_2.jpg',
+      '/assets/biceps_muscle_3.jpg',
+      '/assets/biceps_muscle_4.jpg'
+    ],
+    Triceps: [
+      '/assets/triceps_muscle_1.jpg',
+      '/assets/triceps_muscle_2.jpg',
+      '/assets/triceps_muscle_3.jpg',
+      '/assets/triceps_muscle_4.jpg'
+    ],
+    Quads: [
+      '/assets/quads_muscle_1.jpg',
+      '/assets/quads_muscle_2.jpg',
+      '/assets/quads_muscle_3.jpg',
+      '/assets/quads_muscle_4.jpg'
+    ],
+    Hamstrings: [
+      '/assets/hamstrings_muscle_1.jpg',
+      '/assets/hamstrings_muscle_2.jpg',
+      '/assets/hamstrings_muscle_3.jpg',
+      '/assets/hamstrings_muscle_4.jpg'
+    ],
+    Glutes: [
+      '/assets/glutes_muscle_1.jpg',
+      '/assets/glutes_muscle_2.jpg',
+      '/assets/glutes_muscle_3.jpg',
+      '/assets/glutes_muscle_4.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/abs_muscle_1.jpg',
+      '/assets/abs_muscle_2.jpg',
+      '/assets/abs_core_exercise_3.jpg',
+      '/assets/abs_muscle_4.jpg'
+    ],
+    Calves: [
+      '/assets/calves_muscle_1.jpg',
+      '/assets/calves_muscle_2.jpg',
+      '/assets/calves_muscle_3.jpg',
+      '/assets/calves_muscle_4.jpg'
+    ],
+    Forearms: [
+      '/assets/forearms_muscle_1.jpg',
+      '/assets/forearms_muscle_2.jpg',
+      '/assets/forearms_muscle_3.jpg',
+      '/assets/forearms_muscle_4.jpg'
+    ]
+  },
+  home_gym: {
+    'Full Body': [
+      '/assets/garage_home_gym.jpg',
+      '/assets/home_gym_setup_2.jpg',
+      '/assets/home_gym_setup_3.jpg',
+      '/assets/home_gym_setup_4.jpg'
+    ],
+    Chest: [
+      '/assets/dumbbell_starter_user.jpg',
+      '/assets/kettlebell_chest_press.jpg',
+      'https://images.unsplash.com/photo-1532029837206-abbe2b7620e3?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_clavicular_shelf&focus=incline_chest_clavicular_shelf',
+      'https://images.unsplash.com/photo-1584466977773-e625c37cdd50?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_power_mass&focus=heavy_barbell_bench_chest_mass'
+    ],
+    Back: [
+      '/assets/back_muscle_1.jpg',
+      '/assets/back_muscle_2.jpg',
+      '/assets/back_muscle_3.jpg',
+      '/assets/dumbbell_user_4.jpg'
+    ],
+    Shoulders: [
+      '/assets/shoulder_muscle_1.jpg',
+      '/assets/shoulder_muscle_2.jpg',
+      '/assets/kettlebell_gym_4.jpg',
+      '/assets/kettlebell_gym_2.jpg'
+    ],
+    Biceps: [
+      '/assets/biceps_muscle_1.jpg',
+      '/assets/biceps_muscle_2.jpg',
+      '/assets/biceps_muscle_4.jpg',
+      '/assets/kettlebell_biceps_curl.jpg'
+    ],
+    Triceps: [
+      '/assets/triceps_muscle_3.jpg',
+      '/assets/kettlebell_triceps_overhead.jpg',
+      '/assets/triceps_muscle_4.jpg'
+    ],
+    Quads: [
+      '/assets/quads_muscle_1.jpg',
+      '/assets/quads_muscle_2.jpg',
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/dumbbell_user_3.jpg'
+    ],
+    Hamstrings: [
+      '/assets/hamstrings_muscle_1.jpg',
+      '/assets/hamstrings_muscle_4.jpg',
+      '/assets/glutes_muscle_3.jpg',
+      '/assets/kettlebell_gym_1.jpg'
+    ],
+    Glutes: [
+      '/assets/glutes_muscle_1.jpg',
+      '/assets/glutes_muscle_3.jpg',
+      '/assets/glutes_muscle_4.jpg',
+      '/assets/quads_muscle_2.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/abs_muscle_1.jpg',
+      '/assets/abs_core_exercise_3.jpg',
+      '/assets/abs_muscle_4.jpg',
+      '/assets/kettlebell_abs_core.jpg'
+    ],
+    Calves: [
+      '/assets/calves_muscle_3.jpg',
+      '/assets/calves_muscle_4.jpg'
+    ],
+    Forearms: [
+      '/assets/forearms_muscle_1.jpg',
+      '/assets/forearms_muscle_2.jpg',
+      '/assets/forearms_muscle_3.jpg',
+      '/assets/forearms_muscle_4.jpg'
+    ]
+  },
+  cable_machine: {
+    'Full Body': [
+      '/assets/cable_machine_1.jpg',
+      '/assets/cable_machine_2.jpg',
+      '/assets/cable_machine_3.jpg',
+      '/assets/cable_machine_4.jpg',
+      '/assets/cable_lateral_shoulder.jpg',
+      '/assets/cable_leg_workout.jpg'
+    ],
+    Chest: [
+      '/assets/cable_machine_1.jpg',
+      'https://images.unsplash.com/photo-1597452485669-2c7bb5fef90d?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_3d_stretch&focus=cable_fly_inner_chest_stretch',
+      '/assets/cable_machine_4.jpg',
+      '/assets/cable_lateral_shoulder.jpg'
+    ],
+    Back: [
+      '/assets/cable_machine_2.jpg',
+      '/assets/cable_machine_4.jpg',
+      '/assets/back_muscle_1.jpg',
+      '/assets/back_muscle_4.jpg'
+    ],
+    Shoulders: [
+      '/assets/shoulder_muscle_3.jpg',
+      '/assets/shoulder_muscle_4.jpg',
+      '/assets/cable_lateral_shoulder.jpg',
+      '/assets/cable_machine_1.jpg'
+    ],
+    Biceps: [
+      '/assets/cable_biceps_forearms.jpg',
+      '/assets/biceps_muscle_4.jpg',
+      '/assets/biceps_muscle_3.jpg',
+      '/assets/cable_machine_2.jpg'
+    ],
+    Triceps: [
+      '/assets/cable_machine_3.jpg',
+      '/assets/triceps_muscle_1.jpg',
+      '/assets/triceps_muscle_2.jpg',
+      '/assets/triceps_muscle_4.jpg'
+    ],
+    Quads: [
+      '/assets/quads_muscle_4.jpg',
+      '/assets/cable_leg_workout.jpg',
+      '/assets/quads_muscle_3.jpg',
+      '/assets/quads_muscle_2.jpg'
+    ],
+    Hamstrings: [
+      '/assets/hamstrings_muscle_2.jpg',
+      '/assets/cable_leg_workout.jpg',
+      '/assets/hamstrings_muscle_3.jpg',
+      '/assets/hamstrings_muscle_1.jpg'
+    ],
+    Glutes: [
+      '/assets/glutes_muscle_2.jpg',
+      '/assets/cable_leg_workout.jpg',
+      '/assets/glutes_muscle_3.jpg',
+      '/assets/glutes_muscle_1.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/abs_muscle_2.jpg',
+      '/assets/abs_core_exercise_3.jpg',
+      '/assets/abs_muscle_1.jpg',
+      '/assets/abs_muscle_4.jpg'
+    ],
+    Calves: [
+      '/assets/calves_muscle_1.jpg',
+      '/assets/calves_muscle_2.jpg',
+      '/assets/cable_leg_workout.jpg',
+      '/assets/calves_muscle_4.jpg'
+    ],
+    Forearms: [
+      '/assets/cable_biceps_forearms.jpg',
+      '/assets/cable_machine_3.jpg',
+      '/assets/forearms_muscle_1.jpg',
+      '/assets/forearms_muscle_4.jpg'
+    ]
+  },
+  kettlebell_only: {
+    'Full Body': [
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/kettlebell_gym_2.jpg',
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/kettlebell_gym_4.jpg',
+      '/assets/kettlebell_goblet_squat.jpg'
+    ],
+    Chest: [
+      '/assets/kettlebell_chest_press.jpg',
+      '/assets/kettlebell_gym_2.jpg',
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/kettlebell_gym_4.jpg'
+    ],
+    Back: [
+      '/assets/kettlebell_gym_2.jpg',
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/back_muscle_2.jpg'
+    ],
+    Shoulders: [
+      '/assets/kettlebell_gym_4.jpg',
+      '/assets/kettlebell_gym_2.jpg',
+      '/assets/kettlebell_triceps_overhead.jpg',
+      '/assets/kettlebell_gym_3.jpg'
+    ],
+    Biceps: [
+      '/assets/kettlebell_biceps_curl.jpg',
+      '/assets/kettlebell_gym_2.jpg',
+      '/assets/biceps_muscle_2.jpg',
+      '/assets/biceps_muscle_1.jpg'
+    ],
+    Triceps: [
+      '/assets/kettlebell_triceps_overhead.jpg',
+      '/assets/kettlebell_chest_press.jpg',
+      '/assets/kettlebell_gym_4.jpg',
+      '/assets/triceps_muscle_3.jpg'
+    ],
+    Quads: [
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/kettlebell_goblet_squat.jpg',
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/quads_muscle_2.jpg'
+    ],
+    Hamstrings: [
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/kettlebell_goblet_squat.jpg',
+      '/assets/hamstrings_muscle_1.jpg',
+      '/assets/hamstrings_muscle_4.jpg'
+    ],
+    Glutes: [
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/kettlebell_goblet_squat.jpg',
+      '/assets/glutes_muscle_3.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/kettlebell_abs_core.jpg',
+      '/assets/kettlebell_gym_4.jpg',
+      '/assets/abs_muscle_4.jpg',
+      '/assets/abs_core_exercise_3.jpg'
+    ],
+    Calves: [
+      '/assets/kettlebell_gym_3.jpg',
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/kettlebell_goblet_squat.jpg',
+      '/assets/calves_muscle_3.jpg'
+    ],
+    Forearms: [
+      '/assets/forearms_muscle_3.jpg',
+      '/assets/kettlebell_biceps_curl.jpg',
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/forearms_muscle_4.jpg'
+    ]
+  },
+  free_weights_only: {
+    'Full Body': [
+      'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_hypertrophy_split&focus=pure_iron_barbell_dumbbell_hypertrophy',
+      'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_silver_era_full_body&focus=silver_era_barbell_dumbbell_full_body',
+      'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_ppl_overload&focus=free_weight_ppl_barbell_dumbbell',
+      'https://images.unsplash.com/photo-1534367507873-d2d7e24c797f?auto=format&fit=crop&w=960&h=600&q=85&plan=equip_free_weights_phul_strength&focus=barbell_dumbbell_power_hypertrophy_ul',
+      '/assets/barbell_deadlift_platform.jpg',
+      '/assets/dumbbell_incline_chest.jpg'
+    ],
+    Chest: [
+      '/assets/dumbbell_starter_user.jpg',
+      '/assets/dumbbell_incline_chest.jpg',
+      'https://images.unsplash.com/photo-1532029837206-abbe2b7620e3?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_clavicular_shelf&focus=incline_chest_clavicular_shelf',
+      'https://images.unsplash.com/photo-1584466977773-e625c37cdd50?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_power_mass&focus=heavy_barbell_bench_chest_mass',
+      '/assets/kettlebell_chest_press.jpg'
+    ],
+    Back: [
+      '/assets/back_muscle_2.jpg',
+      '/assets/back_muscle_3.jpg',
+      '/assets/back_muscle_4.jpg',
+      '/assets/dumbbell_user_4.jpg',
+      '/assets/barbell_deadlift_platform.jpg'
+    ],
+    Shoulders: [
+      '/assets/shoulder_muscle_1.jpg',
+      '/assets/shoulder_muscle_2.jpg',
+      '/assets/kettlebell_gym_4.jpg',
+      '/assets/kettlebell_gym_2.jpg'
+    ],
+    Biceps: [
+      '/assets/biceps_muscle_1.jpg',
+      '/assets/biceps_muscle_2.jpg',
+      '/assets/biceps_muscle_3.jpg',
+      '/assets/biceps_muscle_4.jpg'
+    ],
+    Triceps: [
+      '/assets/triceps_muscle_4.jpg',
+      '/assets/kettlebell_triceps_overhead.jpg',
+      '/assets/triceps_muscle_3.jpg',
+      '/assets/triceps_muscle_2.jpg'
+    ],
+    Quads: [
+      '/assets/quads_muscle_1.jpg',
+      '/assets/quads_muscle_2.jpg',
+      '/assets/dumbbell_user_3.jpg',
+      '/assets/kettlebell_gym_3.jpg'
+    ],
+    Hamstrings: [
+      '/assets/hamstrings_muscle_1.jpg',
+      '/assets/hamstrings_muscle_4.jpg',
+      '/assets/glutes_muscle_3.jpg',
+      '/assets/kettlebell_gym_1.jpg',
+      '/assets/barbell_deadlift_platform.jpg'
+    ],
+    Glutes: [
+      '/assets/glutes_muscle_1.jpg',
+      '/assets/glutes_muscle_3.jpg',
+      '/assets/glutes_muscle_4.jpg',
+      '/assets/quads_muscle_2.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/kettlebell_abs_core.jpg',
+      '/assets/abs_core_exercise_3.jpg',
+      '/assets/abs_muscle_1.jpg',
+      '/assets/abs_muscle_4.jpg'
+    ],
+    Calves: [
+      '/assets/calves_muscle_3.jpg',
+      '/assets/calves_muscle_4.jpg',
+      '/assets/calves_muscle_2.jpg',
+      '/assets/calves_muscle_1.jpg'
+    ],
+    Forearms: [
+      '/assets/forearms_muscle_1.jpg',
+      '/assets/forearms_muscle_2.jpg',
+      '/assets/forearms_muscle_3.jpg',
+      '/assets/forearms_muscle_4.jpg'
+    ]
+  },
+  dumbbells_only: {
+    'Full Body': [
+      '/assets/dumbbell_user_1.jpg',
+      '/assets/dumbbell_user_2.jpg',
+      '/assets/dumbbell_user_3.jpg',
+      '/assets/dumbbell_user_4.jpg',
+      '/assets/dumbbell_incline_chest.jpg'
+    ],
+    Chest: [
+      '/assets/dumbbell_starter_user.jpg',
+      '/assets/dumbbell_incline_chest.jpg',
+      'https://images.unsplash.com/photo-1532029837206-abbe2b7620e3?auto=format&fit=crop&w=960&h=600&q=85&plan=muscle_chest_clavicular_shelf&focus=incline_chest_clavicular_shelf',
+      '/assets/dumbbell_user_2.jpg'
+    ],
+    Back: [
+      '/assets/back_muscle_4.jpg',
+      '/assets/dumbbell_user_4.jpg',
+      '/assets/back_muscle_2.jpg',
+      '/assets/dumbbell_user_2.jpg'
+    ],
+    Shoulders: [
+      '/assets/shoulder_muscle_1.jpg',
+      '/assets/shoulder_muscle_2.jpg',
+      '/assets/shoulder_muscle_4.jpg',
+      '/assets/dumbbell_user_2.jpg'
+    ],
+    Biceps: [
+      '/assets/biceps_muscle_1.jpg',
+      '/assets/biceps_muscle_2.jpg',
+      '/assets/biceps_muscle_4.jpg',
+      '/assets/dumbbell_user_1.jpg'
+    ],
+    Triceps: [
+      '/assets/triceps_muscle_4.jpg',
+      '/assets/triceps_muscle_2.jpg',
+      '/assets/dumbbell_user_2.jpg',
+      '/assets/dumbbell_starter_user.jpg'
+    ],
+    Quads: [
+      '/assets/quads_muscle_2.jpg',
+      '/assets/dumbbell_user_3.jpg',
+      '/assets/quads_muscle_1.jpg',
+      '/assets/glutes_muscle_2.jpg'
+    ],
+    Hamstrings: [
+      '/assets/hamstrings_muscle_4.jpg',
+      '/assets/hamstrings_muscle_1.jpg',
+      '/assets/dumbbell_user_3.jpg',
+      '/assets/glutes_muscle_4.jpg'
+    ],
+    Glutes: [
+      '/assets/glutes_muscle_4.jpg',
+      '/assets/quads_muscle_2.jpg',
+      '/assets/dumbbell_user_3.jpg',
+      '/assets/glutes_muscle_2.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/abs_muscle_4.jpg',
+      '/assets/abs_core_exercise_3.jpg',
+      '/assets/abs_muscle_1.jpg',
+      '/assets/dumbbell_user_3.jpg'
+    ],
+    Calves: [
+      '/assets/calves_muscle_3.jpg',
+      '/assets/calves_muscle_4.jpg',
+      '/assets/calves_muscle_1.jpg',
+      '/assets/dumbbell_user_3.jpg'
+    ],
+    Forearms: [
+      '/assets/forearms_muscle_2.jpg',
+      '/assets/forearms_muscle_4.jpg',
+      '/assets/dumbbell_user_2.jpg',
+      '/assets/forearms_muscle_3.jpg'
+    ]
+  },
+  bodyweight_only: {
+    'Full Body': [
+      '/assets/bodyweight_only_1.jpg',
+      '/assets/bodyweight_only_2.jpg',
+      '/assets/bodyweight_only_3.jpg',
+      '/assets/bodyweight_only_4.jpg',
+      '/assets/bodyweight_pullup_bar.jpg'
+    ],
+    Chest: [
+      '/assets/bodyweight_only_1.jpg',
+      '/assets/bodyweight_only_3.jpg',
+      '/assets/bodyweight_only_4.jpg',
+      '/assets/triceps_muscle_3.jpg'
+    ],
+    Back: [
+      '/assets/back_muscle_1.jpg',
+      '/assets/bodyweight_only_2.jpg',
+      '/assets/bodyweight_pullup_bar.jpg',
+      '/assets/back_muscle_2.jpg'
+    ],
+    Shoulders: [
+      '/assets/bodyweight_only_1.jpg',
+      '/assets/bodyweight_only_3.jpg',
+      '/assets/bodyweight_pullup_bar.jpg',
+      '/assets/shoulder_muscle_4.jpg'
+    ],
+    Biceps: [
+      '/assets/bodyweight_only_2.jpg',
+      '/assets/back_muscle_1.jpg',
+      '/assets/bodyweight_pullup_bar.jpg',
+      '/assets/biceps_muscle_3.jpg'
+    ],
+    Triceps: [
+      '/assets/bodyweight_only_3.jpg',
+      '/assets/triceps_muscle_3.jpg',
+      '/assets/bodyweight_only_1.jpg',
+      '/assets/bodyweight_only_4.jpg'
+    ],
+    Quads: [
+      '/assets/bodyweight_quads_glutes.jpg',
+      '/assets/bodyweight_only_4.jpg',
+      '/assets/quads_muscle_2.jpg',
+      '/assets/bodyweight_only_3.jpg'
+    ],
+    Hamstrings: [
+      '/assets/hamstrings_muscle_3.jpg',
+      '/assets/bodyweight_quads_glutes.jpg',
+      '/assets/bodyweight_only_4.jpg',
+      '/assets/glutes_muscle_2.jpg'
+    ],
+    Glutes: [
+      '/assets/bodyweight_quads_glutes.jpg',
+      '/assets/hamstrings_muscle_3.jpg',
+      '/assets/glutes_muscle_2.jpg',
+      '/assets/bodyweight_only_4.jpg'
+    ],
+    'Abs & Core': [
+      '/assets/abs_muscle_1.jpg',
+      '/assets/abs_muscle_4.jpg',
+      '/assets/bodyweight_only_4.jpg',
+      '/assets/bodyweight_only_2.jpg'
+    ],
+    Calves: [
+      '/assets/bodyweight_quads_glutes.jpg',
+      '/assets/bodyweight_only_4.jpg',
+      '/assets/calves_muscle_1.jpg',
+      '/assets/calves_muscle_3.jpg'
+    ],
+    Forearms: [
+      '/assets/abs_muscle_1.jpg',
+      '/assets/bodyweight_only_2.jpg',
+      '/assets/back_muscle_1.jpg',
+      '/assets/bodyweight_pullup_bar.jpg'
+    ]
+  }
+};
+
+function stripUrlQuery(url: string): string {
+  return url.split('?')[0];
+}
+
+/**
+ * Resolves a verified image that represents BOTH the selected Equipment Setup and Muscle Group.
+ * If the plan's existing mapped image already belongs to that equipment+muscle pool, it is preserved untouched.
+ */
+export function getEquipmentMuscleScenarioThumbnailUrl(
+  equipId: EquipmentPlanCategory,
+  muscleId: MuscleGroup,
+  planId: string,
+  existingUrl?: string
+): string {
+  const pool =
+    EQUIPMENT_MUSCLE_THUMBNAIL_POOLS[equipId]?.[muscleId] ||
+    EQUIPMENT_MUSCLE_THUMBNAIL_POOLS.commercial_gym[muscleId] ||
+    ['/assets/shoulder_muscle_1.jpg'];
+
+  if (existingUrl) {
+    const cleanExisting = stripUrlQuery(existingUrl);
+    if (pool.some(candidate => stripUrlQuery(candidate) === cleanExisting)) {
+      return existingUrl;
+    }
+  }
+
+  const trailingIndexMatch = planId.match(/_(\d+)$/);
+  if (trailingIndexMatch) {
+    const idx = parseInt(trailingIndexMatch[1], 10);
+    return pool[idx % pool.length];
+  }
+
+  const h = hashString(planId);
+  return pool[h % pool.length];
+}
+
+function optimizeThumbnailImageUrl(url: string): string {
+  if (!url || !url.includes('images.unsplash.com')) return url;
+  return url
+    .replace(/w=\d+/g, 'w=540')
+    .replace(/h=\d+/g, 'h=340')
+    .replace(/q=\d+/g, 'q=72')
+    .concat(url.includes('fm=') ? '' : '&fm=webp');
+}
+
+/**
+ * Resolves a guaranteed unique, non-repeating high-definition thumbnail URL
+ * clearly representing the workout plan name, equipment setup, and muscle group focus.
+ */
+export function getUniquePlanThumbnailUrl(
+  planOrId: WorkoutPlan | string,
+  activeEquipmentCategory?: EquipmentPlanCategory | null,
+  activeMuscleGroup?: MuscleGroup | null
+): string {
   if (typeof planOrId === 'object' && planOrId !== null) {
     const mapped = UNIQUE_PLAN_THUMBNAIL_MAP[planOrId.id];
-    if (mapped) return mapped.url;
+    const equipId = planOrId.targetEquipmentCategory || activeEquipmentCategory || undefined;
+    const muscleId = planOrId.targetMuscleGroup || activeMuscleGroup || undefined;
+
+    if (
+      mapped &&
+      muscleId === 'Full Body' &&
+      !planOrId.targetMuscleGroup &&
+      (planOrId.targetEquipmentCategory === equipId ||
+        (!planOrId.targetEquipmentCategory && equipId === 'commercial_gym'))
+    ) {
+      return optimizeThumbnailImageUrl(mapped.url);
+    }
+
+    if (equipId && muscleId) {
+      return optimizeThumbnailImageUrl(
+        getEquipmentMuscleScenarioThumbnailUrl(
+          equipId,
+          muscleId,
+          planOrId.id,
+          mapped?.url
+        )
+      );
+    }
+
+    if (mapped) return optimizeThumbnailImageUrl(mapped.url);
     if (planOrId.thumbnail_url && !planOrId.thumbnail_url.includes('custom_plan_')) {
-      return planOrId.thumbnail_url;
+      return optimizeThumbnailImageUrl(planOrId.thumbnail_url);
     }
 
     const seed = `${planOrId.id}_${planOrId.title}`;
@@ -849,25 +1457,192 @@ export function getUniquePlanThumbnailUrl(planOrId: WorkoutPlan | string): strin
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '_')
     );
-    return `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=960&h=600&q=85&plan=${encodeURIComponent(planOrId.id)}&focus=${focusSlug}`;
+    return `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=540&h=340&q=72&fm=webp&plan=${encodeURIComponent(planOrId.id)}&focus=${focusSlug}`;
   }
 
   const cleanId = String(planOrId || '');
   const mapped = UNIQUE_PLAN_THUMBNAIL_MAP[cleanId];
-  if (mapped) return mapped.url;
+  if (mapped) return optimizeThumbnailImageUrl(mapped.url);
 
-  const h = hashString(cleanId);
+    const h = hashString(cleanId);
   const photoId = DISJOINT_ROUTINE_AND_CUSTOM_PHOTO_IDS[h % DISJOINT_ROUTINE_AND_CUSTOM_PHOTO_IDS.length];
-  return `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=960&h=600&q=85&plan=${encodeURIComponent(cleanId)}&focus=custom_plan`;
+  return `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=540&h=340&q=72&fm=webp&plan=${encodeURIComponent(cleanId)}&focus=custom_plan`;
+}
+
+const ALL_LOCAL_PROGRAM_ASSET_IMAGES: readonly string[] = [
+  '/assets/cable_leg_workout.jpg',
+  '/assets/dumbbell_incline_chest.jpg',
+  '/assets/kettlebell_goblet_squat.jpg',
+  '/assets/bodyweight_pullup_bar.jpg',
+  '/assets/barbell_deadlift_platform.jpg',
+  '/assets/cable_lateral_shoulder.jpg',
+  '/assets/chest_muscle_1.jpg',
+  '/assets/chest_muscle_2.jpg',
+  '/assets/chest_muscle_3.jpg',
+  '/assets/chest_muscle_4.jpg',
+  '/assets/back_muscle_1.jpg',
+  '/assets/back_muscle_2.jpg',
+  '/assets/back_muscle_3.jpg',
+  '/assets/back_muscle_4.jpg',
+  '/assets/shoulder_muscle_1.jpg',
+  '/assets/shoulder_muscle_2.jpg',
+  '/assets/shoulder_muscle_3.jpg',
+  '/assets/shoulder_muscle_4.jpg',
+  '/assets/bicep_muscle_1.jpg',
+  '/assets/bicep_muscle_2.jpg',
+  '/assets/bicep_muscle_3.jpg',
+  '/assets/bicep_muscle_4.jpg',
+  '/assets/tricep_muscle_1.jpg',
+  '/assets/tricep_muscle_2.jpg',
+  '/assets/tricep_muscle_3.jpg',
+  '/assets/tricep_muscle_4.jpg',
+  '/assets/quads_muscle_1.jpg',
+  '/assets/quads_muscle_2.jpg',
+  '/assets/quads_muscle_3.jpg',
+  '/assets/quads_muscle_4.jpg',
+  '/assets/hamstrings_muscle_1.jpg',
+  '/assets/hamstrings_muscle_2.jpg',
+  '/assets/hamstrings_muscle_3.jpg',
+  '/assets/hamstrings_muscle_4.jpg',
+  '/assets/glutes_muscle_1.jpg',
+  '/assets/glutes_muscle_2.jpg',
+  '/assets/glutes_muscle_3.jpg',
+  '/assets/glutes_muscle_4.jpg',
+  '/assets/calves_muscle_1.jpg',
+  '/assets/calves_muscle_2.jpg',
+  '/assets/calves_muscle_3.jpg',
+  '/assets/calves_muscle_4.jpg',
+  '/assets/abs_muscle_1.jpg',
+  '/assets/abs_muscle_2.jpg',
+  '/assets/abs_muscle_3.jpg',
+  '/assets/abs_muscle_4.jpg',
+  '/assets/cable_machine_1.jpg',
+  '/assets/cable_machine_2.jpg',
+  '/assets/cable_machine_3.jpg',
+  '/assets/cable_machine_4.jpg',
+  '/assets/kettlebell_only_1.jpg',
+  '/assets/kettlebell_only_2.jpg',
+  '/assets/kettlebell_only_3.jpg',
+  '/assets/kettlebell_only_4.jpg',
+  '/assets/free_weights_1.jpg',
+  '/assets/free_weights_2.jpg',
+  '/assets/free_weights_3.jpg',
+  '/assets/free_weights_4.jpg',
+  '/assets/dumbbells_only_1.jpg',
+  '/assets/dumbbells_only_2.jpg',
+  '/assets/dumbbells_only_3.jpg',
+  '/assets/dumbbells_only_4.jpg',
+  '/assets/bodyweight_only_1.jpg',
+  '/assets/bodyweight_only_2.jpg',
+  '/assets/bodyweight_only_3.jpg',
+  '/assets/bodyweight_only_4.jpg'
+];
+
+/**
+ * Guarantees that every single plan in a displayed list receives a 100% distinct, non-duplicated image.
+ * All existing plan images are preserved first; any subsequent plan that would otherwise share an image
+ * is assigned an unused image from the relevant equipment/muscle pool and master image catalog.
+ */
+export function buildDeduplicatedPlanThumbnailMap(
+  plans: WorkoutPlan[],
+  activeEquipmentCategory?: EquipmentPlanCategory | null,
+  activeMuscleGroup?: MuscleGroup | null
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const usedBaseUrls = new Set<string>();
+
+  // Build an ordered master catalog of unique fallback images prioritized by active muscle & equipment
+  const buildOrderedCandidatesForPlan = (plan: WorkoutPlan): string[] => {
+    const equipId = plan.targetEquipmentCategory || activeEquipmentCategory || 'commercial_gym';
+    const muscleId = plan.targetMuscleGroup || activeMuscleGroup || 'Full Body';
+    const candidates: string[] = [];
+
+    // 1. Plan's current primary resolved image (keeps current image whenever not yet used)
+    const primaryUrl = getUniquePlanThumbnailUrl(plan, activeEquipmentCategory, activeMuscleGroup);
+    if (primaryUrl) candidates.push(primaryUrl);
+
+    // 2. Plan's explicit mapped URL or thumbnail_url if different
+    const mapped = UNIQUE_PLAN_THUMBNAIL_MAP[plan.id];
+    if (mapped?.url) candidates.push(optimizeThumbnailImageUrl(mapped.url));
+    if (plan.thumbnail_url && !plan.thumbnail_url.includes('custom_plan_')) {
+      candidates.push(optimizeThumbnailImageUrl(plan.thumbnail_url));
+    }
+
+    // 3. Exact equipment + muscle pool
+    const exactPool = EQUIPMENT_MUSCLE_THUMBNAIL_POOLS[equipId]?.[muscleId] || [];
+    exactPool.forEach(u => candidates.push(optimizeThumbnailImageUrl(u)));
+
+    // 4. Same muscle group across other equipment pools
+    (Object.keys(EQUIPMENT_MUSCLE_THUMBNAIL_POOLS) as EquipmentPlanCategory[]).forEach(eq => {
+      const mPool = EQUIPMENT_MUSCLE_THUMBNAIL_POOLS[eq]?.[muscleId] || [];
+      mPool.forEach(u => candidates.push(optimizeThumbnailImageUrl(u)));
+    });
+
+    // 5. Same equipment across other muscle pools
+    const eqPools = EQUIPMENT_MUSCLE_THUMBNAIL_POOLS[equipId];
+    if (eqPools) {
+      (Object.keys(eqPools) as MuscleGroup[]).forEach(m => {
+        eqPools[m]?.forEach(u => candidates.push(optimizeThumbnailImageUrl(u)));
+      });
+    }
+
+    // 6. All local program asset images
+    ALL_LOCAL_PROGRAM_ASSET_IMAGES.forEach(u => candidates.push(u));
+
+    // 7. All curated unique plan thumbnails
+    Object.values(UNIQUE_PLAN_THUMBNAIL_MAP).forEach(spec => {
+      candidates.push(optimizeThumbnailImageUrl(spec.url));
+    });
+
+    // 8. Disjoint verified Unsplash gym photo catalog
+    DISJOINT_ROUTINE_AND_CUSTOM_PHOTO_IDS.forEach(photoId => {
+      candidates.push(
+        `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=540&h=340&q=72&fm=webp`
+      );
+    });
+
+    return candidates;
+  };
+
+  for (const plan of plans) {
+    const candidates = buildOrderedCandidatesForPlan(plan);
+    let chosenUrl = '';
+
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      const baseKey = stripUrlQuery(candidate);
+      if (!usedBaseUrls.has(baseKey)) {
+        chosenUrl = candidate;
+        usedBaseUrls.add(baseKey);
+        break;
+      }
+    }
+
+    if (!chosenUrl) {
+      chosenUrl = getPlanMinimalistFallbackSvgDataUri(plan);
+    }
+
+    result[plan.id] = chosenUrl;
+  }
+
+  return result;
 }
 
 /**
  * Resolves metadata (subject & focus tag) for a plan's visual presentation.
  */
-export function getPlanThumbnailSpec(planOrId: WorkoutPlan | string): PlanThumbnailSpec {
+export function getPlanThumbnailSpec(
+  planOrId: WorkoutPlan | string,
+  activeEquipmentCategory?: EquipmentPlanCategory | null,
+  activeMuscleGroup?: MuscleGroup | null
+): PlanThumbnailSpec {
   const id = typeof planOrId === 'string' ? planOrId : planOrId.id;
+  const resolvedUrl = getUniquePlanThumbnailUrl(planOrId, activeEquipmentCategory, activeMuscleGroup);
   if (UNIQUE_PLAN_THUMBNAIL_MAP[id]) {
-    return UNIQUE_PLAN_THUMBNAIL_MAP[id];
+    return {
+      ...UNIQUE_PLAN_THUMBNAIL_MAP[id],
+      url: resolvedUrl
+    };
   }
   const title = typeof planOrId === 'object' ? planOrId.title : id;
   const focus =
@@ -875,7 +1650,7 @@ export function getPlanThumbnailSpec(planOrId: WorkoutPlan | string): PlanThumbn
       ? planOrId.targetMuscleGroup || planOrId.goal || title
       : 'Custom Split';
   return {
-    url: getUniquePlanThumbnailUrl(planOrId),
+    url: resolvedUrl,
     subject: `${title} · Personalized Split`,
     focusTag: String(focus),
     motif: 'barbell',

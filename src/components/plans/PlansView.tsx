@@ -51,6 +51,7 @@ import {
 import { PRESET_WORKOUT_PLANS, REMOVED_MUSCLE_BUILDING_PLAN_IDS } from '../../data/plans';
 import { MUSCLE_SHAPE_PLANS, MUSCLE_SHAPE_GROUPS } from '../../data/muscleShapePlans';
 import { EQUIPMENT_CATEGORY_PLANS, EQUIPMENT_PLAN_CATEGORIES } from '../../data/equipmentCategoryPlans';
+import { SCENARIO_WORKOUT_PLANS } from '../../data/scenarioWorkoutPlans';
 import { EXERCISE_DATABASE, groundWorkoutPlan, resolveCatalogExercise } from '../../data/exercises';
 import { ReplaceWorkoutPlanWarningModal } from './ReplaceWorkoutPlanWarningModal';
 import { RedoWorkoutWarningModal } from './RedoWorkoutWarningModal';
@@ -58,11 +59,13 @@ import { CustomWorkoutBuilderModal } from '../workout/CustomWorkoutBuilderModal'
 import { SharePersonalizedPlanModal } from './SharePersonalizedPlanModal';
 import { CustomPlanBuilderView } from './CustomPlanBuilderView';
 import { AnimatedExerciseFigure } from '../common/AnimatedExerciseFigure';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 import { getPlanModelPhoto } from '../../data/fitnessModelPictures';
 import {
   getUniquePlanThumbnailUrl,
   getPlanThumbnailSpec,
-  getPlanMinimalistFallbackSvgDataUri
+  getPlanMinimalistFallbackSvgDataUri,
+  buildDeduplicatedPlanThumbnailMap
 } from '../../data/planThumbnails';
 import { adaptPlanForEnvironment } from '../../data/equipmentEnvironments';
 import {
@@ -316,7 +319,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     });
   };
 
-  const [selectedCategory, setSelectedCategory] = useState<TabCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<TabCategory | null>(null);
   const [selectedEquipmentCategory, setSelectedEquipmentCategory] = useState<EquipmentPlanCategory | null>(null);
   const [selectedMuscleShape, setSelectedMuscleShape] = useState<MuscleGroup | null>(null);
   const [tierFilter, setTierFilter] = useState<'all' | 'free' | 'pro' | 'custom'>('all');
@@ -333,6 +336,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [planToShare, setPlanToShare] = useState<WorkoutPlan | null>(null);
   const [openMenuPlanId, setOpenMenuPlanId] = useState<string | null>(null);
   const [showLimitExplanationModal, setShowLimitExplanationModal] = useState<boolean>(false);
+  const [showHowToPerformDetails, setShowHowToPerformDetails] = useState<boolean>(false);
+
+  useEffect(() => {
+    setShowHowToPerformDetails(false);
+  }, [previewPlan]);
 
   // Close hamburger menu on outside click
   useEffect(() => {
@@ -345,6 +353,21 @@ export const PlansView: React.FC<PlansViewProps> = ({
       document.removeEventListener('click', handleDocumentClick);
     };
   }, [openMenuPlanId]);
+
+  // Reset sub-pages/modals when navigating via the bottom navigation card
+  useEffect(() => {
+    const handleNavTab = () => {
+      setShowCreateDropdown(false);
+      setShowCustomBuilder(false);
+      setPreviewPlan(null);
+      setInspectExercise(null);
+      setPricingExplainerPlan(null);
+      setPlanToShare(null);
+      setShowLimitExplanationModal(false);
+    };
+    window.addEventListener('gympax:navigate-tab', handleNavTab);
+    return () => window.removeEventListener('gympax:navigate-tab', handleNavTab);
+  }, []);
 
   // Create Plan Dropdown state
   const [showCreateDropdown, setShowCreateDropdown] = useState<boolean>(false);
@@ -656,6 +679,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
     setStoredPersonalizedPlans(getStoredPersonalizedPlans());
     setDeletedPlanIds(getDeletedPersonalizedPlanIds());
     setSelectedCategory('personalized');
+    setSelectedEquipmentCategory(null);
+    setSelectedMuscleShape(null);
     setShowCreateDropdown(false);
     setDraftPlanPhotoUrl('');
     setPlanCreatedBanner(`"${cleanTitle}" saved to your Personalized Plans!`);
@@ -772,33 +797,270 @@ export const PlansView: React.FC<PlansViewProps> = ({
     return Array.from(planMap.values());
   }, [activePlan, personalizedPlans]);
 
+  // Unified catalog including all existing Body Shape, Equipment, Personalized, Muscle Shape, and researched Scenario specialization plans
+  const allCatalogPlans = useMemo(() => {
+    const planMap = new Map<string, WorkoutPlan>();
+    allPlans.forEach(p => planMap.set(p.id, p));
+    MUSCLE_SHAPE_PLANS.forEach(p => {
+      if (!planMap.has(p.id)) {
+        planMap.set(p.id, p);
+      }
+    });
+    SCENARIO_WORKOUT_PLANS.forEach(p => {
+      if (!planMap.has(p.id)) {
+        planMap.set(p.id, p);
+      }
+    });
+    return Array.from(planMap.values());
+  }, [allPlans]);
+
+  // Helper to check if all exercises in a plan strictly use the selected Equipment Setup
+  const planStrictlyUsesEquipment = (plan: WorkoutPlan, equipId: EquipmentPlanCategory): boolean => {
+    if (plan.targetEquipmentCategory) {
+      return plan.targetEquipmentCategory === equipId;
+    }
+    if (equipId === 'commercial_gym') {
+      return true;
+    }
+
+    const exerciseIds: string[] = [];
+    plan.routines.forEach(r => {
+      r.exercises.forEach(ex => {
+        const id = (ex.exerciseId || ex.id || '').toLowerCase();
+        if (id) exerciseIds.push(id);
+      });
+    });
+    if (exerciseIds.length === 0) return false;
+
+    return exerciseIds.every(id => {
+      const hasCommercialMachine =
+        id.includes('lever') ||
+        id.includes('sled') ||
+        id.includes('machine') ||
+        id.includes('smith');
+      const hasCable = id.includes('cable') || id.includes('pulley');
+      const hasBarbell = id.includes('barbell') || id.includes('ez_bar');
+      const hasDumbbell = id.includes('dumbbell');
+      const hasKettlebell = id.includes('kettlebell');
+
+      switch (equipId) {
+        case 'cable_machine':
+          return hasCable || id.includes('band');
+        case 'kettlebell_only':
+          return hasKettlebell;
+        case 'dumbbells_only':
+          return hasDumbbell && !hasBarbell && !hasCable && !hasCommercialMachine && !hasKettlebell;
+        case 'free_weights_only':
+          return (hasBarbell || hasDumbbell || hasKettlebell) && !hasCable && !hasCommercialMachine;
+        case 'home_gym':
+          return !hasCommercialMachine && !hasCable;
+        case 'bodyweight_only':
+          return !hasBarbell && !hasDumbbell && !hasKettlebell && !hasCable && !hasCommercialMachine;
+        default:
+          return true;
+      }
+    });
+  };
+
+  // Step 1 matcher: check if a plan strictly belongs to the selected Choose your plan category
+  const planMatchesBodyShape = (plan: WorkoutPlan, category: TabCategory): boolean => {
+    if (category === 'all' || category === 'current') {
+      return !plan.isPersonalized;
+    }
+    if (category === 'free') {
+      return !plan.isPro && !plan.isPersonalized;
+    }
+    if (category === 'pro') {
+      return (Boolean(plan.isPro) || plan.level === 'Advanced Pro') && !plan.isPersonalized;
+    }
+    if (category === 'personalized') {
+      return Boolean(plan.isPersonalized);
+    }
+    if (plan.isPersonalized) {
+      return false;
+    }
+    return plan.category === category;
+  };
+
+  // Step 2 matcher: check if a plan strictly matches the selected Equipment Setup
+  const planMatchesEquipment = (plan: WorkoutPlan, equipId: EquipmentPlanCategory): boolean => {
+    if (plan.isPersonalized) {
+      return !plan.targetEquipmentCategory || plan.targetEquipmentCategory === equipId;
+    }
+    return planStrictlyUsesEquipment(plan, equipId);
+  };
+
+  // Step 3 matcher: check if a plan is dedicated to the selected Muscle Group
+  const planMatchesMuscle = (plan: WorkoutPlan, muscleId: MuscleGroup): boolean => {
+    if (plan.targetMuscleGroup) {
+      return plan.targetMuscleGroup === muscleId;
+    }
+    if (muscleId === 'Full Body') {
+      return true;
+    }
+    if (plan.isPersonalized) {
+      for (const routine of plan.routines) {
+        for (const ex of routine.exercises) {
+          const def = resolveCatalogExercise(ex.exerciseId || ex.id || '');
+          if (def && def.primaryMuscle === muscleId) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  // Build at least 4 personalized/adapted programs for any Personalized Plans + Equipment + Muscle scenario
+  const personalizedScenarioPlans = useMemo(() => {
+    if (
+      selectedCategory !== 'personalized' ||
+      !selectedEquipmentCategory ||
+      !selectedMuscleShape
+    ) {
+      return [];
+    }
+
+    const equipLabel =
+      EQUIPMENT_PLAN_CATEGORIES.find(e => e.id === selectedEquipmentCategory)?.label || 'Custom';
+
+    const directPersonal = personalizedPlans
+      .filter(
+        p =>
+          (!p.targetEquipmentCategory || p.targetEquipmentCategory === selectedEquipmentCategory) &&
+          (!p.targetMuscleGroup || p.targetMuscleGroup === selectedMuscleShape)
+      )
+      .map(p =>
+        groundWorkoutPlan({
+          ...p,
+          targetEquipmentCategory: selectedEquipmentCategory,
+          targetMuscleGroup: selectedMuscleShape
+        })
+      );
+
+    if (directPersonal.length >= 4) {
+      return directPersonal;
+    }
+
+    const combined: WorkoutPlan[] = [...directPersonal];
+    const seenIds = new Set(combined.map(p => p.id));
+
+    const scenarioFallbacks = SCENARIO_WORKOUT_PLANS.filter(
+      p =>
+        p.targetEquipmentCategory === selectedEquipmentCategory &&
+        p.targetMuscleGroup === selectedMuscleShape &&
+        !p.isPro
+    );
+
+    for (const sp of scenarioFallbacks) {
+      if (combined.length >= 4) break;
+      const customId = `personal_${sp.id}`;
+      if (!seenIds.has(customId)) {
+        seenIds.add(customId);
+        combined.push({
+          ...sp,
+          id: customId,
+          title: `Personalized ${sp.title}`,
+          badge: `PERSONALIZED • ${equipLabel.toUpperCase()}`,
+          isPersonalized: true,
+          isPro: false
+        });
+      }
+    }
+
+    return combined;
+  }, [
+    selectedCategory,
+    selectedEquipmentCategory,
+    selectedMuscleShape,
+    personalizedPlans
+  ]);
+
+  // Available Equipment Setup options filtered by the user's Step 1 (Choose your plan) selection
+  const availableEquipmentCategories = useMemo(() => {
+    if (!selectedCategory) return [];
+    if (selectedCategory === 'personalized') return EQUIPMENT_PLAN_CATEGORIES;
+    const matchingBodyPlans = allCatalogPlans.filter(plan => planMatchesBodyShape(plan, selectedCategory));
+    return EQUIPMENT_PLAN_CATEGORIES.filter(equip =>
+      matchingBodyPlans.some(plan => planMatchesEquipment(plan, equip.id))
+    );
+  }, [allCatalogPlans, selectedCategory]);
+
+  // Available Muscle Group options filtered by the user's Step 1 + Step 2 selections
+  const availableMuscleGroups = useMemo(() => {
+    if (!selectedCategory || !selectedEquipmentCategory) return [];
+    if (selectedCategory === 'personalized') return MUSCLE_SHAPE_GROUPS;
+    const matchingBodyAndEquipPlans = allCatalogPlans.filter(
+      plan =>
+        planMatchesBodyShape(plan, selectedCategory) &&
+        planMatchesEquipment(plan, selectedEquipmentCategory)
+    );
+    return MUSCLE_SHAPE_GROUPS.filter(muscle =>
+      matchingBodyAndEquipPlans.some(plan => planMatchesMuscle(plan, muscle.id))
+    );
+  }, [allCatalogPlans, selectedCategory, selectedEquipmentCategory]);
+
   const categoriesConfig: {
     id: TabCategory;
     label: string;
     icon: typeof Layers;
     count: string | number;
   }[] = [
-    { id: 'all', label: 'All Plans', icon: Layers, count: allPlans.length },
-    { id: 'free', label: 'Free Plans', icon: Unlock, count: allPlans.filter(p => !p.isPro).length },
-    { id: 'pro', label: 'Pro Plans', icon: Crown, count: allPlans.filter(p => p.isPro).length },
-    {
-      id: 'personalized',
-      label: 'Personalized Plans',
-      icon: Sparkles,
-      count: personalizedPlans.length
-    },
-    { id: 'full_body', label: 'Full Body Plans', icon: Calendar, count: allPlans.filter(p => p.category === 'full_body' && !p.isPersonalized).length },
-    { id: 'weight_loss', label: 'Weight Loss & Shred', icon: Flame, count: allPlans.filter(p => p.category === 'weight_loss' && !p.isPersonalized).length },
-    { id: 'strength_power', label: 'Strength & Power', icon: Zap, count: allPlans.filter(p => p.category === 'strength_power' && !p.isPersonalized).length },
-    { id: 'easy_foundations', label: 'Easy & Foundations', icon: ShieldCheck, count: allPlans.filter(p => p.category === 'easy_foundations' && !p.isPersonalized).length }
+    { id: 'all', label: 'All Plans', icon: Layers, count: allCatalogPlans.length },
+    { id: 'free', label: 'Free Plans', icon: Unlock, count: allCatalogPlans.filter(p => !p.isPro).length },
+    { id: 'pro', label: 'Pro Plans', icon: Crown, count: allCatalogPlans.filter(p => p.isPro).length },
+    { id: 'full_body', label: 'Full Body Plans', icon: Calendar, count: allCatalogPlans.filter(p => p.category === 'full_body' && !p.isPersonalized).length },
+    { id: 'weight_loss', label: 'Weight Loss & Shred', icon: Flame, count: allCatalogPlans.filter(p => p.category === 'weight_loss' && !p.isPersonalized).length },
+    { id: 'strength_power', label: 'Strength & Power', icon: Zap, count: allCatalogPlans.filter(p => p.category === 'strength_power' && !p.isPersonalized).length },
+    { id: 'easy_foundations', label: 'Easy & Foundations', icon: ShieldCheck, count: allCatalogPlans.filter(p => p.category === 'easy_foundations' && !p.isPersonalized).length }
   ];
 
-  // Filtered plans list including Body Shape, Equipment Setup, and Muscle Shape specialization plans
+  const isSelectionComplete =
+    selectedCategory === 'personalized' ||
+    (selectedCategory !== null &&
+      selectedEquipmentCategory !== null &&
+      selectedMuscleShape !== null);
+
+  // 6 most popular default workout plans displayed before the user completes their 3-step selection
+  const defaultPopularPlans = useMemo(() => {
+    const popularPlanIds = [
+      'plan_stronglifts_5x5',
+      'plan_starting_strength_lp',
+      'plan_upper_lower_4day',
+      'plan_531_powerbuilding_pro',
+      'plan_fullbody_ab_3day',
+      'plan_fat_loss_shred'
+    ];
+    const picked: WorkoutPlan[] = [];
+    const seen = new Set<string>();
+
+    popularPlanIds.forEach(id => {
+      const found = allCatalogPlans.find(p => p.id === id);
+      if (found && !seen.has(found.id)) {
+        seen.add(found.id);
+        picked.push(found);
+      }
+    });
+
+    for (const plan of allCatalogPlans) {
+      if (picked.length >= 6) break;
+      if (!seen.has(plan.id)) {
+        seen.add(plan.id);
+        picked.push(plan);
+      }
+    }
+
+    return picked.slice(0, 6);
+  }, [allCatalogPlans]);
+
+  // Filtered plans list: shows the 6 most popular plans by default, then ONLY the plans matching the user's exact selection
   const filteredPlans = useMemo(() => {
-    // When a specific equipment setup is selected ("Home Gym", "Free Weights Only", "Dumbbells Only", "Bodyweight Only")
-    if (selectedEquipmentCategory) {
-      const equipPlans = EQUIPMENT_CATEGORY_PLANS.filter(plan => {
-        if (plan.targetEquipmentCategory !== selectedEquipmentCategory) return false;
+    if (selectedCategory === 'personalized') {
+      const candidatePool =
+        selectedEquipmentCategory && selectedMuscleShape
+          ? personalizedScenarioPlans
+          : personalizedPlans;
+      return candidatePool.filter(plan => {
         if (searchQuery.trim()) {
           const query = searchQuery.toLowerCase().trim();
           const matchesTitle = plan.title.toLowerCase().includes(query);
@@ -812,65 +1074,79 @@ export const PlansView: React.FC<PlansViewProps> = ({
         }
         return true;
       });
-      return [...equipPlans].sort((a, b) => {
-        if (a.id === activePlan.id && b.id !== activePlan.id) return -1;
-        if (b.id === activePlan.id && a.id !== activePlan.id) return 1;
-        return 0;
-      });
     }
 
-    // When a specific muscle group is selected in "Muscle Shape", show the 4 dedicated programs for that muscle group
-    if (selectedMuscleShape) {
-      const musclePlans = MUSCLE_SHAPE_PLANS.filter(
-        plan => plan.targetMuscleGroup === selectedMuscleShape
-      );
-      return [...musclePlans].sort((a, b) => {
-        if (a.id === activePlan.id && b.id !== activePlan.id) return -1;
-        if (b.id === activePlan.id && a.id !== activePlan.id) return 1;
-        return 0;
-      });
+    if (!selectedCategory || !selectedEquipmentCategory || !selectedMuscleShape) {
+      return defaultPopularPlans;
     }
 
-    return allPlans.filter(plan => {
-      // Category filter (across Body Shape categories)
-      if (selectedCategory !== 'all' && selectedCategory !== 'current') {
-        if (selectedCategory === 'free') {
-          if (plan.isPro) return false;
-        } else if (selectedCategory === 'pro') {
-          if (!plan.isPro) return false;
-        } else if (selectedCategory === 'personalized') {
-          if (!plan.isPersonalized) return false;
-        } else {
-          if (plan.isPersonalized) return false;
-          if (plan.category !== selectedCategory) return false;
-        }
-      }
+    const candidatePool = allCatalogPlans;
 
-      // Tier filter
-      if (tierFilter === 'free' && plan.isPro) return false;
-      if (tierFilter === 'pro' && !plan.isPro) return false;
-      if (tierFilter === 'custom' && !plan.isPersonalized && plan.badge !== 'CUSTOM PLAN' && !plan.id.startsWith('custom_')) return false;
+    return candidatePool
+      .filter(plan => {
+        if (!planMatchesBodyShape(plan, selectedCategory)) return false;
+        if (!planMatchesEquipment(plan, selectedEquipmentCategory)) return false;
+        if (!planMatchesMuscle(plan, selectedMuscleShape)) return false;
 
-      // Search query
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
-        const matchesTitle = plan.title.toLowerCase().includes(query);
-        const matchesSubtitle = plan.subtitle.toLowerCase().includes(query);
-        const matchesGoal = plan.goal.toLowerCase().includes(query);
-        const matchesDesc = plan.description.toLowerCase().includes(query);
-        const matchesHowTo = (plan.howToUse || '').toLowerCase().includes(query);
-        if (!matchesTitle && !matchesSubtitle && !matchesGoal && !matchesDesc && !matchesHowTo) {
+        // Tier filter
+        if (tierFilter === 'free' && plan.isPro) return false;
+        if (tierFilter === 'pro' && !plan.isPro) return false;
+        if (
+          tierFilter === 'custom' &&
+          !plan.isPersonalized &&
+          plan.badge !== 'CUSTOM PLAN' &&
+          !plan.id.startsWith('custom_')
+        ) {
           return false;
         }
-      }
 
-      return true;
-    }).sort((a, b) => {
-      if (a.id === activePlan.id && b.id !== activePlan.id) return -1;
-      if (b.id === activePlan.id && a.id !== activePlan.id) return 1;
-      return 0;
-    });
-  }, [allPlans, selectedCategory, selectedEquipmentCategory, selectedMuscleShape, tierFilter, searchQuery, activePlan.id]);
+        // Search query
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase().trim();
+          const matchesTitle = plan.title.toLowerCase().includes(query);
+          const matchesSubtitle = plan.subtitle.toLowerCase().includes(query);
+          const matchesGoal = plan.goal.toLowerCase().includes(query);
+          const matchesDesc = plan.description.toLowerCase().includes(query);
+          const matchesHowTo = (plan.howToUse || '').toLowerCase().includes(query);
+          if (!matchesTitle && !matchesSubtitle && !matchesGoal && !matchesDesc && !matchesHowTo) {
+            return false;
+          }
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.id === activePlan.id && b.id !== activePlan.id) return -1;
+        if (b.id === activePlan.id && a.id !== activePlan.id) return 1;
+        // Prioritize existing curated muscle plans first when they match, followed by dedicated scenario programs
+        const aCurated = !a.id.startsWith('scenario_') ? 1 : 0;
+        const bCurated = !b.id.startsWith('scenario_') ? 1 : 0;
+        if (aCurated !== bCurated) return bCurated - aCurated;
+        return 0;
+      });
+  }, [
+    allCatalogPlans,
+    personalizedPlans,
+    personalizedScenarioPlans,
+    defaultPopularPlans,
+    selectedCategory,
+    selectedEquipmentCategory,
+    selectedMuscleShape,
+    tierFilter,
+    searchQuery,
+    activePlan.id
+  ]);
+
+  // Guaranteed 1-to-1 unique image assignment for every displayed program card so no two programs ever share an image
+  const deduplicatedPlanThumbnails = useMemo(
+    () =>
+      buildDeduplicatedPlanThumbnailMap(
+        filteredPlans,
+        selectedEquipmentCategory,
+        selectedMuscleShape
+      ),
+    [filteredPlans, selectedEquipmentCategory, selectedMuscleShape]
+  );
 
   // User requests plan activation -> opens warning popup before adjusting workout
   const handleRequestPlanActivation = (plan: WorkoutPlan) => {
@@ -1093,13 +1369,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </div>
       )}
 
-      {/* Body Shape, Equipment Setup & Muscle Shape Selection Bars */}
+      {/* Body Shape, Equipment Setup & Muscle Shape Progressive Selection Card */}
       <div className="space-y-2.5 rounded-2xl border border-[#F6721D] p-2.5 sm:p-3 bg-zinc-950/40">
-        {/* 1. Body Shape Scrolling Area */}
+        {/* 1. Body Shape Plans Scrolling Area (Always Visible First) */}
         <div className="rounded-2xl border border-amber-400/40 bg-zinc-900/40 p-2 sm:p-2.5 space-y-1.5">
           <div className="flex items-center justify-between px-1">
             <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
-              Body Shape
+              Choose your plan
             </span>
           </div>
 
@@ -1122,19 +1398,16 @@ export const PlansView: React.FC<PlansViewProps> = ({
               style={{ WebkitOverflowScrolling: 'touch' }}
             >
               {categoriesConfig.map(cat => {
-                const isSelected =
-                  selectedMuscleShape === null &&
-                  selectedEquipmentCategory === null &&
-                  selectedCategory === cat.id;
+                const isSelected = selectedCategory === cat.id;
                 return (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={(e) => {
                       e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                      setSelectedMuscleShape(null);
-                      setSelectedEquipmentCategory(null);
                       setSelectedCategory(cat.id as TabCategory);
+                      setSelectedEquipmentCategory(null);
+                      setSelectedMuscleShape(null);
                     }}
                     className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer snap-center snap-always ${
                       isSelected
@@ -1161,132 +1434,135 @@ export const PlansView: React.FC<PlansViewProps> = ({
           </div>
         </div>
 
-        {/* 2. Equipment & Training Setup Plans Scrolling Area (Home Gym, Free Weights Only, Dumbbells Only, Bodyweight Only) */}
-        <div className="rounded-2xl border border-amber-400/40 bg-zinc-900/40 p-2 sm:p-2.5 space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
-              Equipment Workout Plans
-            </span>
-          </div>
-
-          <div className="relative flex items-center gap-1.5 w-full">
-            {/* Scroll Left Button */}
-            <button
-              type="button"
-              onClick={scrollEquipmentLeft}
-              aria-label="Scroll Equipment Plans left"
-              title="Scroll Equipment Plans left"
-              className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            {/* Scrollable Equipment Category Pills Track */}
-            <div
-              ref={equipmentScrollRef}
-              className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none touch-pan-x scroll-smooth w-full snap-x snap-mandatory px-8 sm:px-1 scroll-px-8 sm:scroll-px-1"
-              style={{ WebkitOverflowScrolling: 'touch' }}
-            >
-              {EQUIPMENT_PLAN_CATEGORIES.map(equip => {
-                const isSelected = selectedEquipmentCategory === equip.id;
-                return (
-                  <button
-                    key={equip.id}
-                    type="button"
-                    onClick={(e) => {
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                      setSelectedMuscleShape(null);
-                      setSelectedEquipmentCategory(equip.id);
-                    }}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer snap-center snap-always ${
-                      isSelected
-                        ? 'bg-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/10'
-                        : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 border border-zinc-800'
-                    }`}
-                  >
-                    <span>{equip.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {/* Scroll Right Button */}
-            <button
-              type="button"
-              onClick={scrollEquipmentRight}
-              aria-label="Scroll Equipment Plans right"
-              title="Scroll Equipment Plans right"
-              className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* 3. Muscle Shape Scrolling Area */}
-        <div className="rounded-2xl border border-amber-400/40 bg-zinc-900/40 p-2 sm:p-2.5 space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
-              Muscle Shape
-            </span>
-          </div>
-
-          <div className="relative flex items-center gap-1.5 w-full">
-            {/* Scroll Left Button */}
-            <button
-              type="button"
-              onClick={scrollMuscleLeft}
-              aria-label="Scroll Muscle Shape left"
-              title="Scroll Muscle Shape left"
-              className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            {/* Scrollable Muscle Group Pills Track */}
-            <div
-              ref={muscleScrollRef}
-              className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none touch-pan-x scroll-smooth w-full snap-x snap-mandatory px-8 sm:px-1 scroll-px-8 sm:scroll-px-1"
-              style={{ WebkitOverflowScrolling: 'touch' }}
-            >
-              {MUSCLE_SHAPE_GROUPS.map(muscle => {
-                const isSelected = selectedMuscleShape === muscle.id;
-                return (
-                  <button
-                    key={muscle.id}
-                    type="button"
-                    onClick={(e) => {
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                      setSelectedEquipmentCategory(null);
-                      setSelectedMuscleShape(muscle.id);
-                    }}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer snap-center snap-always ${
-                      isSelected
-                        ? 'bg-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/10'
-                        : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 border border-zinc-800'
-                    }`}
-                  >
-                    <span>{muscle.label}</span>
-                  </button>
-                );
-              })}
+        {/* 2. Equipment Workout Plans Scrolling Area (Appears after selecting Body Shape Plans) */}
+        {selectedCategory !== null && selectedCategory !== 'personalized' && (
+          <div className="rounded-2xl border border-amber-400/40 bg-zinc-900/40 p-2 sm:p-2.5 space-y-1.5 animate-in fade-in duration-200">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
+                Select Equipment Setup
+              </span>
             </div>
 
-            {/* Scroll Right Button */}
-            <button
-              type="button"
-              onClick={scrollMuscleRight}
-              aria-label="Scroll Muscle Shape right"
-              title="Scroll Muscle Shape right"
-              className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            <div className="relative flex items-center gap-1.5 w-full">
+              {/* Scroll Left Button */}
+              <button
+                type="button"
+                onClick={scrollEquipmentLeft}
+                aria-label="Scroll Equipment Plans left"
+                title="Scroll Equipment Plans left"
+                className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              {/* Scrollable Equipment Category Pills Track */}
+              <div
+                ref={equipmentScrollRef}
+                className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none touch-pan-x scroll-smooth w-full snap-x snap-mandatory px-8 sm:px-1 scroll-px-8 sm:scroll-px-1"
+                style={{ WebkitOverflowScrolling: 'touch' }}
+              >
+                {availableEquipmentCategories.map(equip => {
+                  const isSelected = selectedEquipmentCategory === equip.id;
+                  return (
+                    <button
+                      key={equip.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                        setSelectedEquipmentCategory(equip.id);
+                        setSelectedMuscleShape(null);
+                      }}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer snap-center snap-always ${
+                        isSelected
+                          ? 'bg-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/10'
+                          : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 border border-zinc-800'
+                      }`}
+                    >
+                      <span>{equip.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Scroll Right Button */}
+              <button
+                type="button"
+                onClick={scrollEquipmentRight}
+                aria-label="Scroll Equipment Plans right"
+                title="Scroll Equipment Plans right"
+                className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* 3. Muscle Shape Plans Scrolling Area (Appears after selecting Equipment Workout Plans) */}
+        {selectedCategory !== null && selectedCategory !== 'personalized' && selectedEquipmentCategory !== null && (
+          <div className="rounded-2xl border border-amber-400/40 bg-zinc-900/40 p-2 sm:p-2.5 space-y-1.5 animate-in fade-in duration-200">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
+                Select Muscle Group
+              </span>
+            </div>
+
+            <div className="relative flex items-center gap-1.5 w-full">
+              {/* Scroll Left Button */}
+              <button
+                type="button"
+                onClick={scrollMuscleLeft}
+                aria-label="Scroll Muscle Shape left"
+                title="Scroll Muscle Shape left"
+                className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              {/* Scrollable Muscle Group Pills Track */}
+              <div
+                ref={muscleScrollRef}
+                className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none touch-pan-x scroll-smooth w-full snap-x snap-mandatory px-8 sm:px-1 scroll-px-8 sm:scroll-px-1"
+                style={{ WebkitOverflowScrolling: 'touch' }}
+              >
+                {availableMuscleGroups.map(muscle => {
+                  const isSelected = selectedMuscleShape === muscle.id;
+                  return (
+                    <button
+                      key={muscle.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                        setSelectedMuscleShape(muscle.id);
+                      }}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer snap-center snap-always ${
+                        isSelected
+                          ? 'bg-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/10'
+                          : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 border border-zinc-800'
+                      }`}
+                    >
+                      <span>{muscle.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Scroll Right Button */}
+              <button
+                type="button"
+                onClick={scrollMuscleRight}
+                aria-label="Scroll Muscle Shape right"
+                title="Scroll Muscle Shape right"
+                className="flex items-center justify-center w-7 h-9 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 shrink-0 transition-colors cursor-pointer shadow-sm active:scale-95"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Filter & Search Bar */}
-      {selectedCategory !== 'current' && (
+      {/* Filter & Search Bar (Available once all 3 steps are selected) */}
+      {isSelectionComplete && (
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-zinc-900/60 border border-zinc-800/80 p-2 sm:p-2.5 rounded-2xl min-w-0 max-w-full">
           {/* Search Box */}
           <div className="relative flex-1">
@@ -1311,37 +1587,73 @@ export const PlansView: React.FC<PlansViewProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* SECTION 2: PLANS DIRECTORY (Categorized or Filtered) */}
+      {/* SECTION 2: PLANS DIRECTORY (6 Most Popular by default, or Filtered Plans) */}
       {/* ========================================================================= */}
-      {selectedCategory !== 'current' && (
-        <div className="space-y-4 pt-1">
-          {/* Empty State */}
-          {filteredPlans.length === 0 && (
-            <div className="text-center py-10 bg-zinc-900/40 border border-zinc-800/80 rounded-2xl p-5">
-              <Layers className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
-              <p className="text-xs font-semibold text-zinc-300">No workout plans match your filter.</p>
-              <button
-                onClick={() => {
-                  setSearchQuery('');
-                  setTierFilter('all');
-                  setSelectedEquipmentCategory(null);
-                  setSelectedMuscleShape(null);
-                  setSelectedCategory('all');
-                }}
-                className="mt-3 px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 transition-colors cursor-pointer"
-              >
-                Reset Filters
-              </button>
-            </div>
-          )}
+      <div className="space-y-4 pt-1">
+        <div className="flex flex-col items-start gap-2.5 px-1">
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedCategory === 'personalized') {
+                setSelectedCategory(null);
+              } else {
+                setSelectedCategory('personalized');
+              }
+              setSelectedEquipmentCategory(null);
+              setSelectedMuscleShape(null);
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              selectedCategory === 'personalized'
+                ? 'bg-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/10'
+                : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 border border-zinc-800'
+            }`}
+          >
+            <span>My Personalized Plans</span>
+          </button>
 
-          {/* Plans Grid: Minimalistic cards with more room between them */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-            {filteredPlans.map(plan => {
+          {!isSelectionComplete && (
+            <span className="text-[11px] sm:text-xs font-mono font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-[#F6721D] shrink-0" />
+              <span>Most Popular Workout Plans</span>
+            </span>
+          )}
+        </div>
+
+        {/* Empty State */}
+        {isSelectionComplete && filteredPlans.length === 0 && (
+          <div className="text-center py-10 bg-zinc-900/40 border border-zinc-800/80 rounded-2xl p-5">
+            <Layers className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
+            <p className="text-xs font-semibold text-zinc-300">No workout plans match your filter.</p>
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setTierFilter('all');
+                setSelectedEquipmentCategory(null);
+                setSelectedMuscleShape(null);
+                setSelectedCategory(null);
+              }}
+              className="mt-3 px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 transition-colors cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        )}
+
+        {/* Plans Grid: Minimalistic cards with more room between them */}
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${
+            isSelectionComplete ? 'md:grid-cols-4 lg:grid-cols-5' : 'md:grid-cols-3'
+          } gap-4 sm:gap-5`}
+        >
+          {filteredPlans.map(plan => {
               const isCurrent = activePlan.id === plan.id;
               const isSelected = previewPlan?.id === plan.id;
-              const planPhotoUrl = getUniquePlanThumbnailUrl(plan) || plan.thumbnail_url || getPlanModelPhoto(plan.id);
-              const planThumbSpec = getPlanThumbnailSpec(plan);
+              const planPhotoUrl =
+                deduplicatedPlanThumbnails[plan.id] ||
+                getUniquePlanThumbnailUrl(plan, selectedEquipmentCategory, selectedMuscleShape) ||
+                plan.thumbnail_url ||
+                getPlanModelPhoto(plan.id);
+              const planThumbSpec = getPlanThumbnailSpec(plan, selectedEquipmentCategory, selectedMuscleShape);
 
               return (
                 <div
@@ -1437,7 +1749,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
             })}
           </div>
         </div>
-      )}
 
       {/* Plan Preview Modal */}
       {previewPlan && (
@@ -1509,7 +1820,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="relative h-40 sm:h-52 w-full rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 shadow-md">
                 <img
                   src={(() => {
-                    const rawUrl = getUniquePlanThumbnailUrl(previewPlan) || previewPlan.thumbnail_url;
+                    const rawUrl =
+                      deduplicatedPlanThumbnails[previewPlan.id] ||
+                      getUniquePlanThumbnailUrl(previewPlan, selectedEquipmentCategory, selectedMuscleShape) ||
+                      previewPlan.thumbnail_url;
                     if (!rawUrl) return '';
                     return rawUrl
                       .replace('w=960', 'w=1600')
@@ -1533,37 +1847,62 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
               {/* How to Use & Description */}
               <div className="p-4 bg-zinc-950/85 rounded-2xl border border-zinc-800 space-y-2.5 text-xs text-zinc-300 leading-relaxed">
-                <p className="text-zinc-200 text-xs leading-relaxed space-y-2">
-                  <span className="flex items-center gap-1.5 text-amber-400 font-mono font-bold uppercase tracking-wider text-[10px]">
-                    <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    How to perform this program:
-                  </span>
-                  {previewPlan.howToUse && (
-                    <span className="block text-zinc-100 font-medium bg-zinc-900/80 rounded-xl p-2.5 border border-zinc-800 text-[11px] leading-snug">
-                      <strong className="text-amber-300/90 font-semibold font-mono text-[10px] block uppercase mb-0.5">Program Pacing Schedule:</strong>
-                      {previewPlan.howToUse}
+                <span className="flex items-center gap-1.5 text-amber-400 font-mono font-bold uppercase tracking-wider text-[10px]">
+                  <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  How to perform this program:
+                </span>
+                {previewPlan.howToUse && (
+                  <div className="text-zinc-100 font-medium bg-zinc-900/80 rounded-xl p-2.5 border border-zinc-800 text-[11px] leading-snug">
+                    <strong className="text-amber-300/90 font-semibold font-mono text-[10px] block uppercase mb-0.5">Program Pacing Schedule:</strong>
+                    {previewPlan.howToUse}
+                  </div>
+                )}
+
+                {/* Dropdown Card Underneath Program Pacing Schedule */}
+                <div className="rounded-xl bg-zinc-900/80 border border-zinc-800 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowHowToPerformDetails(prev => !prev)}
+                    className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-zinc-800/60 transition-colors cursor-pointer"
+                    aria-expanded={showHowToPerformDetails}
+                  >
+                    <span className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
+                      <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Program Execution & Overview</span>
                     </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-zinc-400 transition-transform duration-200 shrink-0 ${
+                        showHowToPerformDetails ? 'rotate-180 text-amber-400' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {showHowToPerformDetails && (
+                    <div className="px-3 pb-3 pt-2.5 border-t border-zinc-800/80 space-y-2.5 text-[11px] text-zinc-300 animate-in fade-in">
+                      <div className="space-y-1.5">
+                        <span className="block">
+                          <strong className="text-zinc-100 font-semibold">• Weekly Schedule: </strong>
+                          Train {previewPlan.daysPerWeek} days per week across {previewPlan.routines.length} {previewPlan.routines.length === 1 ? 'routine session' : 'routine sessions'}, alternating with 1–2 rest or active recovery days.
+                        </span>
+                        <span className="block">
+                          <strong className="text-zinc-100 font-semibold">• Session Execution: </strong>
+                          Perform a short warm-up, then complete each exercise in order, matching the prescribed sets, target reps, and RPE effort.
+                        </span>
+                        <span className="block">
+                          <strong className="text-zinc-100 font-semibold">• Logging & Completion: </strong>
+                          Enter your weight and reps for each set and tick every set checkbox—the session is marked Complete once all sets are ticked.
+                        </span>
+                        <span className="block">
+                          <strong className="text-zinc-100 font-semibold">• Progressive Overload & Rest: </strong>
+                          Rest 2–3 minutes on heavy compound lifts and 60–90 seconds on isolation exercises. Add 2.5–5 lbs when you hit the top rep target with clean form.
+                        </span>
+                      </div>
+                      <p className="text-zinc-400 text-[11px] border-t border-zinc-800/80 pt-2 leading-relaxed">
+                        {previewPlan.description}
+                      </p>
+                    </div>
                   )}
-                  <span className="block space-y-1.5 text-zinc-300 text-[11px] pt-0.5">
-                    <span className="block">
-                      <strong className="text-zinc-100 font-semibold">• Weekly Schedule: </strong>
-                      Train {previewPlan.daysPerWeek} days per week across {previewPlan.routines.length} {previewPlan.routines.length === 1 ? 'routine session' : 'routine sessions'}, alternating with 1–2 rest or active recovery days.
-                    </span>
-                    <span className="block">
-                      <strong className="text-zinc-100 font-semibold">• Session Execution: </strong>
-                      Perform a short warm-up, then complete each exercise in order, matching the prescribed sets, target reps, and RPE effort.
-                    </span>
-                    <span className="block">
-                      <strong className="text-zinc-100 font-semibold">• Logging & Completion: </strong>
-                      Enter your weight and reps for each set and tick every set checkbox—the session is marked Complete once all sets are ticked.
-                    </span>
-                    <span className="block">
-                      <strong className="text-zinc-100 font-semibold">• Progressive Overload & Rest: </strong>
-                      Rest 2–3 minutes on heavy compound lifts and 60–90 seconds on isolation exercises. Add 2.5–5 lbs when you hit the top rep target with clean form.
-                    </span>
-                  </span>
-                </p>
-                <p className="text-zinc-400 text-[11px] border-t border-zinc-800/80 pt-2">{previewPlan.description}</p>
+                </div>
               </div>
 
               {/* Pro Pricing & Benefits Info Box */}
@@ -1578,7 +1917,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <span className="text-amber-400 font-semibold">Included in Pro Subscription</span>
                     </div>
                     <p className="text-[11px] text-zinc-400">
-                      Access all 15+ Pro workout splits, custom exercise builder, and masterclasses for just $14.99/mo (50% off yearly - 12 months × $14.99 = $179/year).
+                      Access all 15+ Pro workout splits, custom exercise builder, and elite features for <strong className="text-zinc-200 font-mono">$2.99/month</strong>, <strong className="text-amber-400 font-mono">$22.99/year (35% savings)</strong>, or <strong className="text-zinc-200 font-mono">$69.99 lifetime</strong>.
                     </p>
                   </div>
                   <button
@@ -1634,12 +1973,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                 {videoSrc && (
                                   <div className="relative w-12 h-10 sm:w-14 sm:h-11 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-750/90 shrink-0 shadow-xs flex items-center justify-center group/vid">
-                                    <video
+                                    <OptimizedExerciseVideo
                                       src={videoSrc}
-                                      autoPlay
-                                      loop
-                                      muted
-                                      playsInline
                                       className="w-full h-full object-cover object-center filter brightness-[0.90] contrast-[1.08] transition-transform duration-300 group-hover/vid:scale-105"
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />
@@ -1887,18 +2222,19 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 {/* Option 2: GYMPAX PRO All Plans Included */}
                 <div className="p-3.5 rounded-2xl bg-amber-400/10 border border-amber-400/40 relative flex flex-col justify-between space-y-2">
                   <div className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-black font-mono text-[9px] uppercase tracking-wider shadow-sm">
-                    BEST VALUE
+                    35% SAVINGS YEARLY
                   </div>
                   <div>
                     <span className="text-[10px] font-mono text-amber-300 font-bold uppercase tracking-wider">
                       Option 2: Unlock with Pro
                     </span>
-                    <div className="mt-1 flex items-baseline gap-1">
-                      <span className="font-mono text-xl font-black text-amber-400">$14.99</span>
-                      <span className="text-[11px] text-zinc-300">/ mo</span>
+                    <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                      <span className="font-mono text-lg sm:text-xl font-black text-amber-400">$2.99/month</span>
+                      <span className="text-[11px] text-zinc-400">·</span>
+                      <span className="font-mono text-sm font-bold text-zinc-100">$22.99/year</span>
                     </div>
-                    <p className="text-[10px] font-mono text-amber-300/80 mt-0.5">
-                      50% off if billed yearly ($179/yr · 12 × $14.99)
+                    <p className="text-[10px] font-mono text-amber-300/90 mt-0.5">
+                      35% savings on yearly plan ($22.99/year) · or $69.99 lifetime
                     </p>
                     <ul className="mt-2 space-y-1 text-[11px] text-zinc-300">
                       <li className="flex items-center gap-1.5">
@@ -2128,6 +2464,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <p className="text-[11px] text-zinc-400 mt-0.5">Explore 13 muscle groups, custom superset pairing, and equipment variations without restrictions.</p>
                   </div>
                 </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-between gap-2 flex-wrap font-mono text-[11px]">
+                <span className="text-amber-300 font-bold uppercase">Pro Pricing Plans:</span>
+                <span className="text-zinc-100 font-semibold">
+                  $2.99/month · <strong className="text-amber-400">$22.99/year (35% savings)</strong> · $69.99 lifetime
+                </span>
               </div>
             </div>
 

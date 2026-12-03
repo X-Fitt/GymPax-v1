@@ -33,8 +33,7 @@ import {
 } from '../../utils/storage';
 import {
   checkImageSafetyWithAi,
-  ImageModerationResult,
-  generateGymExerciseAiImage
+  ImageModerationResult
 } from '../../utils/imageModeration';
 import { ImageModerationBanner } from '../common/ImageModerationBanner';
 
@@ -161,13 +160,6 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
   const [images, setImages] = useState<string[]>([]);
   const [showPresetPhotos, setShowPresetPhotos] = useState<boolean>(false);
   const [filterPresetByMuscle, setFilterPresetByMuscle] = useState<boolean>(false);
-  const [customImageUrl, setCustomImageUrl] = useState('');
-  const [showUrlInput, setShowUrlInput] = useState(false);
-
-  // AI Gym Image Generator state
-  const [showAiGenerator, setShowAiGenerator] = useState<boolean>(false);
-  const [aiPromptInput, setAiPromptInput] = useState<string>('');
-  const [isGeneratingAiImage, setIsGeneratingAiImage] = useState<boolean>(false);
 
   // Community sharing state
   const [shareWithCommunity, setShareWithCommunity] = useState(true);
@@ -247,39 +239,6 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
     });
 
     e.target.value = '';
-  };
-
-  const handleCreateAiExerciseImage = async () => {
-    const effectivePrompt =
-      aiPromptInput.trim() ||
-      `${name.trim() || primaryMuscle} exercise using ${equipment} in a modern gym targeting ${primaryMuscle}`;
-    setErrorMessage('');
-    setIsGeneratingAiImage(true);
-    try {
-      const { dataUrl } = await generateGymExerciseAiImage({
-        prompt: effectivePrompt,
-        exerciseName: name.trim() || `${primaryMuscle} ${equipment} Exercise`,
-        muscleGroup: primaryMuscle,
-        equipment
-      });
-      setImages(prev => [dataUrl, ...prev.filter(u => u !== dataUrl)]);
-      setShowAiGenerator(false);
-      setAiPromptInput('');
-    } catch (err: any) {
-      setErrorMessage(
-        err?.message || 'Only gym, workout, and exercise-related image descriptions are allowed.'
-      );
-    } finally {
-      setIsGeneratingAiImage(false);
-    }
-  };
-
-  const handleAddUrlImage = () => {
-    if (customImageUrl.trim()) {
-      setImages(prev => [...prev, customImageUrl.trim()]);
-      setCustomImageUrl('');
-      setShowUrlInput(false);
-    }
   };
 
   const handleSelectPresetPhoto = (url: string) => {
@@ -439,7 +398,7 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
                     </span>
                   </div>
                   <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                    You have already added {MAX_FREE_CUSTOM_EXERCISES} unique exercises. Non-subscribed members can add up to {MAX_FREE_CUSTOM_EXERCISES} unique exercises for free; upgrade to a paid member to unlock unlimited unique exercises, custom media, and technique cues!
+                    You have already added {MAX_FREE_CUSTOM_EXERCISES} unique exercises. Non-subscribed members can add up to {MAX_FREE_CUSTOM_EXERCISES} unique exercises for free; upgrade to GymPax Pro (<span className="font-mono font-semibold text-zinc-100">$2.99/month</span>, <span className="font-mono font-semibold text-amber-400">$22.99/year · 35% savings</span>, or <span className="font-mono font-semibold text-zinc-100">$69.99 lifetime</span>) to unlock unlimited unique exercises, custom media, and technique cues!
                   </p>
                   {onOpenUpgradeModal && (
                     <button
@@ -626,7 +585,7 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
                   <span>Exercise Pictures & Form Photo (Gym & Exercise Only)</span>
                 </label>
                 <span className="text-[10px] text-zinc-400">
-                  Upload gym photo, pick verified exercise photo, or create an AI gym exercise image
+                  Upload gym photo or pick verified exercise photo
                 </span>
               </div>
               <span className="text-[10px] font-mono text-amber-400 font-bold">
@@ -673,95 +632,9 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
                 <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
                 <span>Pick Exercise Preset</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAiGenerator(!showAiGenerator);
-                  if (!aiPromptInput.trim()) {
-                    setAiPromptInput(
-                      `${name.trim() || primaryMuscle + ' ' + equipment} exercise in a modern gym targeting ${primaryMuscle}`
-                    );
-                  }
-                }}
-                className="px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 font-bold flex items-center gap-1.5 cursor-pointer border border-amber-400/40 transition-colors shadow-xs"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Create AI Image</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowUrlInput(!showUrlInput)}
-                className="px-2.5 py-1.5 rounded-xl text-zinc-400 hover:text-zinc-200 text-[11px] cursor-pointer"
-              >
-                Web URL
-              </button>
             </div>
 
-            {/* AI Gym & Exercise Image Creator Panel */}
-            {showAiGenerator && (
-              <div className="p-3 rounded-xl bg-zinc-900 border border-amber-400/40 space-y-2.5 animate-in fade-in">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Create AI Gym & Exercise Image</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAiGenerator(false)}
-                    className="text-zinc-500 hover:text-zinc-300 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <p className="text-[10px] text-zinc-400">
-                  Describe the gym exercise, muscle contraction, or equipment setup (strictly gym & exercise prompts only):
-                </p>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder={`e.g. Athlete performing ${name || primaryMuscle + ' ' + equipment} exercise in gym`}
-                    value={aiPromptInput}
-                    onChange={e => setAiPromptInput(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
-                  />
-                  <button
-                    type="button"
-                    disabled={isGeneratingAiImage}
-                    onClick={handleCreateAiExerciseImage}
-                    className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{isGeneratingAiImage ? 'Creating...' : 'Generate AI Image'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Web URL input field if opened */}
-            {showUrlInput && (
-              <div className="flex items-center gap-2 pt-1 animate-in fade-in">
-                <input
-                  type="url"
-                  placeholder="https://example.com/gym-exercise-photo.jpg"
-                  value={customImageUrl}
-                  onChange={e => setCustomImageUrl(e.target.value)}
-                  className="flex-1 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-amber-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddUrlImage}
-                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs cursor-pointer"
-                >
-                  Add
-                </button>
-              </div>
-            )}
-
-            {/* Curated Preset Technique Photos Picker (Strictly Gym & Exercise Photos Only + Create AI Image option) */}
+            {/* Curated Preset Technique Photos Picker (Strictly Gym & Exercise Photos Only) */}
             {showPresetPhotos && (
               <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-750 space-y-2.5 animate-in fade-in">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300 font-bold">
@@ -777,21 +650,6 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
                       }`}
                     >
                       {filterPresetByMuscle ? `${primaryMuscle} Only` : `Filter: ${primaryMuscle}`}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowAiGenerator(true);
-                        if (!aiPromptInput.trim()) {
-                          setAiPromptInput(
-                            `${name.trim() || primaryMuscle + ' ' + equipment} exercise in a modern gym targeting ${primaryMuscle}`
-                          );
-                        }
-                      }}
-                      className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/40 flex items-center gap-1 cursor-pointer transition-colors"
-                    >
-                      <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-                      <span>+ Create AI Image</span>
                     </button>
                   </div>
                   <button
@@ -869,7 +727,7 @@ export const CreateCustomExerciseModal: React.FC<CreateCustomExerciseModalProps>
               </div>
             ) : (
               <div className="p-3 text-center rounded-xl border border-dashed border-zinc-800 text-zinc-500 text-[11px]">
-                No photos attached yet. Pick from verified {primaryMuscle} gym exercise photos or click "Create AI Image" above.
+                No photos attached yet. Pick from verified {primaryMuscle} gym exercise photos or upload a gym photo above.
               </div>
             )}
           </div>

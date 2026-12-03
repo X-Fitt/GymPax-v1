@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, Activity, Maximize2, X, Film } from 'lucide-react';
 import { MuscleGroup } from '../../types';
 import { findExerciseDefinition } from '../../data/exercises';
+import { OptimizedExerciseVideo } from './OptimizedExerciseVideo';
 
 interface AnimatedExerciseFigureProps {
   exerciseId: string;
@@ -125,14 +126,11 @@ export const AnimatedExerciseFigure: React.FC<AnimatedExerciseFigureProps> = ({
 
       {resolvedCdnUrl && !videoError ? (
         <div className="relative w-full h-full rounded-xl overflow-hidden flex items-center justify-center">
-          <video
-            ref={videoRef}
-            key={resolvedCdnUrl}
+          <OptimizedExerciseVideo
+            videoRef={videoRef}
             src={resolvedCdnUrl}
-            autoPlay
-            loop
-            muted
-            playsInline
+            isPlaying={isPlaying}
+            playbackRate={speed}
             onError={() => setVideoError(true)}
             className="w-full h-full object-contain object-center rounded-xl filter brightness-[0.90] contrast-[1.08]"
           />
@@ -572,13 +570,10 @@ export const AnimatedExerciseFigure: React.FC<AnimatedExerciseFigureProps> = ({
             {/* Full Screen Video Stage */}
             <div className="flex-1 w-full min-h-0 relative flex items-center justify-center bg-black overflow-hidden p-2 sm:p-4">
               {resolvedCdnUrl && !videoError ? (
-                <video
+                <OptimizedExerciseVideo
                   src={resolvedCdnUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
                   controls
+                  priority
                   onError={() => setVideoError(true)}
                   className="w-full h-full max-h-full max-w-full object-contain object-center filter brightness-[0.94] contrast-[1.06]"
                 />

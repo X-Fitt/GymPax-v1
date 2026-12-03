@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CalendarRange,
   TrendingUp,
@@ -31,6 +31,7 @@ import {
   EquipmentEnvironment
 } from '../../types';
 import { adaptRoutineForEnvironment } from '../../data/equipmentEnvironments';
+import { getCurrentPlanRoutineIndex } from '../../utils/storage';
 
 export interface DashboardViewProps {
   userProfile?: UserProfile | null;
@@ -70,6 +71,18 @@ interface OptionItem {
   };
 }
 
+const LOCAL_CARD_VIDEOS: Record<string, string> = {
+  plans: '/assets/Videos/1_workouts_plan.mp4',
+  workout: '/assets/Videos/2_my_workouts.mp4',
+  progress: '/assets/Videos/3_progress.mp4',
+  community: '/assets/Videos/4_social_feed.mp4',
+  calendar: '/assets/Videos/5_calendar.mp4',
+  library: '/assets/Videos/6_exercises.mp4'
+};
+
+const VIDEO_CACHE_KEY = 'gympax-video-cache-v1';
+const inMemoryVideoBlobUrls: Record<string, string> = {};
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   userProfile,
   subscription,
@@ -92,6 +105,147 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [activeExplainer, setActiveExplainer] = useState<OptionItem | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
+  const checkIsWeakOrOffline = (): boolean => {
+    if (typeof navigator === 'undefined') return false;
+    if (navigator.onLine === false) return true;
+    const conn =
+      (navigator as unknown as {
+        connection?: {
+          saveData?: boolean;
+          effectiveType?: string;
+          downlink?: number;
+          rtt?: number;
+          addEventListener?: (type: string, listener: () => void) => void;
+          removeEventListener?: (type: string, listener: () => void) => void;
+        };
+        mozConnection?: {
+          saveData?: boolean;
+          effectiveType?: string;
+          downlink?: number;
+          rtt?: number;
+        };
+        webkitConnection?: {
+          saveData?: boolean;
+          effectiveType?: string;
+          downlink?: number;
+          rtt?: number;
+        };
+      }).connection ||
+      (navigator as unknown as { mozConnection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number } }).mozConnection ||
+      (navigator as unknown as { webkitConnection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number } }).webkitConnection;
+
+    if (conn) {
+      if (conn.saveData === true) return true;
+      if (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g') return true;
+      if (typeof conn.downlink === 'number' && conn.downlink > 0 && conn.downlink < 1.0) return true;
+      if (typeof conn.rtt === 'number' && conn.rtt > 600) return true;
+    }
+    return false;
+  };
+
+  const [isWeakOrOffline, setIsWeakOrOffline] = useState<boolean>(() => checkIsWeakOrOffline());
+  const [failedVideoIds, setFailedVideoIds] = useState<Record<string, boolean>>({});
+  const [videoBlobUrls, setVideoBlobUrls] = useState<Record<string, string>>(() => ({
+    ...inMemoryVideoBlobUrls
+  }));
+  const [readyVideoIds, setReadyVideoIds] = useState<Record<string, boolean>>(() => {
+    const initialReady: Record<string, boolean> = {};
+    Object.keys(inMemoryVideoBlobUrls).forEach(id => {
+      initialReady[id] = true;
+    });
+    return initialReady;
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const preloadAndCacheVideos = async () => {
+      const entries = Object.entries(LOCAL_CARD_VIDEOS);
+      for (const [cardId, videoUrl] of entries) {
+        if (inMemoryVideoBlobUrls[cardId]) {
+          if (isMounted) {
+            setVideoBlobUrls(prev =>
+              prev[cardId] ? prev : { ...prev, [cardId]: inMemoryVideoBlobUrls[cardId] }
+            );
+          }
+          continue;
+        }
+
+        try {
+          let response: Response | undefined;
+          if (typeof window !== 'undefined' && 'caches' in window) {
+            const cache = await window.caches.open(VIDEO_CACHE_KEY);
+            response = await cache.match(videoUrl);
+            if (!response) {
+              const fetched = await fetch(videoUrl, { cache: 'force-cache' });
+              if (fetched.ok) {
+                await cache.put(videoUrl, fetched.clone());
+                response = fetched;
+              }
+            }
+          } else {
+            const fetched = await fetch(videoUrl, { cache: 'force-cache' });
+            if (fetched.ok) {
+              response = fetched;
+            }
+          }
+
+          if (response && response.ok) {
+            const blob = await response.blob();
+            if (blob.size > 0) {
+              const objectUrl = URL.createObjectURL(blob);
+              inMemoryVideoBlobUrls[cardId] = objectUrl;
+              if (isMounted) {
+                setVideoBlobUrls(prev => ({ ...prev, [cardId]: objectUrl }));
+              }
+            }
+          }
+        } catch {
+          // Fallback to direct local path or static image if offline and uncached
+        }
+      }
+    };
+
+    preloadAndCacheVideos();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateNetworkStatus = () => {
+      const weakOrOffline = checkIsWeakOrOffline();
+      setIsWeakOrOffline(weakOrOffline);
+      if (!weakOrOffline) {
+        setFailedVideoIds({});
+      }
+    };
+
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+
+    const conn = (
+      navigator as unknown as {
+        connection?: {
+          addEventListener?: (type: string, listener: () => void) => void;
+          removeEventListener?: (type: string, listener: () => void) => void;
+        };
+      }
+    ).connection;
+    if (conn && typeof conn.addEventListener === 'function') {
+      conn.addEventListener('change', updateNetworkStatus);
+    }
+
+    return () => {
+      window.removeEventListener('online', updateNetworkStatus);
+      window.removeEventListener('offline', updateNetworkStatus);
+      if (conn && typeof conn.removeEventListener === 'function') {
+        conn.removeEventListener('change', updateNetworkStatus);
+      }
+    };
+  }, []);
+
   const formatEnvironmentLabel = (env: string) => {
     switch (env) {
       case 'commercial_gym':
@@ -113,8 +267,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const isPro = subscription.isPro;
 
-  // Resolve today's routine from active plan adapted to current equipment
-  const rawTodayRoutine = activePlan.routines?.[0] || {
+  // Resolve today's routine from active plan adapted to current equipment (starts at Day 1 by default)
+  const currentRoutineIdx = getCurrentPlanRoutineIndex(activePlan);
+  const rawTodayRoutine = activePlan.routines?.[currentRoutineIdx] || activePlan.routines?.[0] || {
     dayName: 'Full Body A',
     focus: 'Hypertrophy & Strength',
     exercises: []
@@ -314,19 +469,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               isLibraryCard;
             const isSelected = selectedCardId === item.id;
 
+            const cardVideoSrc = videoBlobUrls[item.id] || LOCAL_CARD_VIDEOS[item.id] || '';
+
             const cardImageSrc = isWorkoutPlansCard
-              ? '/assets/aistudio/Smiling_Athletic_Man_Cutout_3a08d6f8.webp'
+              ? '/assets/aistudio/Workout_Plans_490f049f.png'
               : isWorkoutHubCard
-              ? '/assets/aistudio/Calendar1_3197b451.webp'
+              ? '/assets/aistudio/My_Workouts_392da7d3.png'
               : isProgressCard
-              ? '/assets/aistudio/Progress1_ccd299a2.webp'
+              ? '/assets/aistudio/Progress___PR_s_614de3ee.png'
               : isCommunityCard
-              ? '/assets/aistudio/1__3__11004b18.webp'
+              ? '/assets/aistudio/Social_Feed_11004b18.png'
               : isCalendarCard
-              ? '/assets/aistudio/1__6__41f414bc.webp'
+              ? '/assets/aistudio/Calendar_41f414bc.png'
               : isLibraryCard
-              ? '/assets/aistudio/Muscular_Bearded_Man_Curling_Barbell_9d6cbd76.webp'
+              ? '/assets/aistudio/Exercises_553a3628.png'
               : '';
+
+            // If the video is already cached in memory/CacheStorage, play it even on slower connections
+            const hasCachedVideo = Boolean(videoBlobUrls[item.id]);
+            const showFallbackImage = (!hasCachedVideo && isWeakOrOffline) || !!failedVideoIds[item.id];
+            const isVideoReady = Boolean(readyVideoIds[item.id]);
 
             return (
               <div
@@ -346,15 +508,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         background:
                           'radial-gradient(ellipse at center, #F99B5F 0%, #F6721D 45%, #CC5408 80%, #7E2A01 100%)'
                       }
+                    : hasImageBackground && (showFallbackImage || !isVideoReady)
+                    ? { backgroundColor: '#F2F2F2' }
                     : undefined
                 }
                 className={`group relative rounded-2xl border transition-all duration-300 cursor-pointer flex items-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6721D] ${
                   hasImageBackground
                     ? `${
                         isSelected
-                          ? 'border-[#F6721D] scale-[1.06] -translate-y-1.5 z-20 shadow-[0_16px_34px_rgba(246,114,29,0.5)]'
-                          : 'bg-[#d4d7dd] border-zinc-400/60 scale-100 z-10 shadow-sm'
-                      } hover:border-[#F6721D] active:border-[#F6721D] hover:scale-[1.06] active:scale-[1.06] focus-visible:scale-[1.06] hover:-translate-y-1.5 active:-translate-y-1.5 hover:z-20 active:z-20 hover:shadow-[0_16px_34px_rgba(246,114,29,0.48)] active:shadow-[0_16px_34px_rgba(246,114,29,0.55)] min-h-[170px] sm:min-h-[185px] p-2.5 sm:p-3 justify-end flex-col overflow-hidden`
+                          ? 'border-[#F6721D] ring-2 ring-[#F6721D] scale-[1.06] -translate-y-1.5 z-20 shadow-[0_16px_34px_rgba(246,114,29,0.5)]'
+                          : `${showFallbackImage || !isVideoReady ? 'bg-[#F2F2F2]' : 'bg-[#d4d7dd]'} border-zinc-400/60 scale-100 z-10 shadow-sm`
+                      } hover:border-[#F6721D] active:border-[#F6721D] hover:ring-2 hover:ring-[#F6721D] active:ring-2 active:ring-[#F6721D] hover:scale-[1.06] active:scale-[1.06] focus-visible:scale-[1.06] hover:-translate-y-1.5 active:-translate-y-1.5 hover:z-20 active:z-20 hover:shadow-[0_16px_34px_rgba(246,114,29,0.48)] active:shadow-[0_16px_34px_rgba(246,114,29,0.55)] min-h-[170px] sm:min-h-[185px] p-2.5 sm:p-3 justify-end flex-col overflow-hidden`
                     : `bg-zinc-900/70 border-zinc-800/80 active:scale-[0.98] shadow-xs min-h-[105px] sm:min-h-[115px] overflow-hidden hover:border-[#F6721D] hover:bg-zinc-850/80 p-4 sm:p-5 justify-center ${
                         isLastOdd
                           ? 'col-span-2 sm:col-span-1 flex-row sm:flex-col gap-3.5 sm:gap-2.5'
@@ -362,8 +526,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       }`
                 }`}
               >
-                {/* Gradual Radial Orange Background Fill on Hover & Select (Theme Color #F6721D) */}
-                {hasImageBackground && (
+                {/* Gradual Radial Orange Background Fill on Hover & Select when displaying Fallback Image (Theme Color #F6721D) */}
+                {hasImageBackground && (showFallbackImage || !isVideoReady) && (
                   <div
                     aria-hidden="true"
                     className={`absolute inset-0 z-0 pointer-events-none transition-opacity duration-300 ease-out ${
@@ -378,8 +542,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   />
                 )}
 
-                {/* Cutout Image for Cards with Image Background (behind the text, filling the card without cropping head/sides) */}
-                {hasImageBackground && (
+                {/* Static Cutout Image shown while video buffers or as fallback when offline */}
+                {hasImageBackground && (showFallbackImage || !isVideoReady) && (
                   <img
                     src={cardImageSrc}
                     alt={item.title}
@@ -387,6 +551,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       isCommunityCard
                         ? 'object-contain object-bottom scale-[1.18] origin-bottom group-hover:scale-[1.22]'
                         : 'pt-1 px-1 object-contain object-bottom group-hover:scale-[1.03]'
+                    }`}
+                  />
+                )}
+
+                {/* Locally Bundled & Pre-Cached 480x480 Faststart Video — plays smoothly once buffered */}
+                {hasImageBackground && cardVideoSrc && !showFallbackImage && (
+                  <video
+                    src={cardVideoSrc}
+                    autoPlay
+                    muted
+                    playsInline
+                    preload="auto"
+                    onCanPlayThrough={e => {
+                      if (!readyVideoIds[item.id]) {
+                        setReadyVideoIds(prev => ({ ...prev, [item.id]: true }));
+                      }
+                      const vid = e.currentTarget;
+                      if (vid.paused && !vid.ended) {
+                        vid.play().catch(() => undefined);
+                      }
+                    }}
+                    onEnded={e => {
+                      e.currentTarget.pause();
+                    }}
+                    onError={() => {
+                      setFailedVideoIds(prev => ({ ...prev, [item.id]: true }));
+                    }}
+                    style={{ willChange: 'transform', transform: 'translateZ(0)' }}
+                    className={`absolute inset-0 z-[2] w-full h-full object-cover pointer-events-none select-none transition-all duration-300 group-hover:scale-[1.03] ${
+                      isVideoReady ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
                 )}

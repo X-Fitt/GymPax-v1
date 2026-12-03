@@ -33,6 +33,7 @@ import {
 import { EXERCISE_DATABASE, resolveCatalogExercise, groundRoutineExercises } from '../../data/exercises';
 import { getCustomExercises, MAX_FREE_CUSTOM_WORKOUTS } from '../../utils/storage';
 import { FitnessModelPicture } from '../common/FitnessModelPicture';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 import { getExerciseHowTo } from '../../data/exerciseHowTo';
 
 interface CustomWorkoutBuilderModalProps {
@@ -469,7 +470,7 @@ export const CustomWorkoutBuilderModal: React.FC<CustomWorkoutBuilderModalProps>
                     </span>
                   </div>
                   <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                    Users are allowed to create up to {MAX_FREE_CUSTOM_WORKOUTS} custom workouts in the Free plan. Upgrade to GymPax Pro for unlimited custom workout creations!
+                    Users are allowed to create up to {MAX_FREE_CUSTOM_WORKOUTS} custom workouts in the Free plan. Upgrade to GymPax Pro (<span className="font-mono font-semibold text-zinc-100">$2.99/month</span>, <span className="font-mono font-semibold text-amber-400">$22.99/year · 35% savings</span>, or <span className="font-mono font-semibold text-zinc-100">$69.99 lifetime</span>) for unlimited custom workout creations!
                   </p>
                   {onOpenUpgradeModal && (
                     <button
@@ -670,12 +671,8 @@ export const CustomWorkoutBuilderModal: React.FC<CustomWorkoutBuilderModalProps>
                             className="relative w-12 h-10 sm:w-14 sm:h-11 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-750/90 shrink-0 shadow-xs flex items-center justify-center group/vid cursor-pointer"
                             title="Click to view full screen video"
                           >
-                            <video
-                              src={exItem.cdn_url || def?.cdn_url || def?.cdnUrl}
-                              autoPlay
-                              loop
-                              muted
-                              playsInline
+                            <OptimizedExerciseVideo
+                              src={exItem.cdn_url || def?.cdn_url || def?.cdnUrl || ''}
                               className="w-full h-full object-cover object-center filter brightness-[0.90] contrast-[1.08] transition-transform duration-300 group-hover/vid:scale-105"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />
@@ -1239,13 +1236,10 @@ export const CustomWorkoutBuilderModal: React.FC<CustomWorkoutBuilderModalProps>
             </div>
 
             <div className="flex-1 w-full min-h-0 relative flex items-center justify-center bg-black overflow-hidden p-2 sm:p-4">
-              <video
+              <OptimizedExerciseVideo
                 src={selectedInspectVideo.videoSrc}
-                autoPlay
-                loop
-                muted
-                playsInline
                 controls
+                priority
                 className="w-full h-full max-h-full max-w-full object-contain object-center filter brightness-[0.94] contrast-[1.06]"
               />
             </div>

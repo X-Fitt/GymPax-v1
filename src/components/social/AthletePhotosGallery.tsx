@@ -51,8 +51,8 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
   const isPro = subscription?.isPro ?? false;
   const maxLimit = getUserPhotoLimit(isPro);
   const count = photos.length;
-  const isFull = count >= maxLimit;
-  const remaining = Math.max(0, maxLimit - count);
+  const isFull = !isPro && count >= MAX_FREE_PHOTOS;
+  const remaining = isPro ? Number.POSITIVE_INFINITY : Math.max(0, MAX_FREE_PHOTOS - count);
 
   const communityCount = photos.filter(p => p.visibility !== 'private').length;
   const privateCount = photos.filter(p => p.visibility === 'private').length;
@@ -87,24 +87,24 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
             <div className="flex items-center gap-2">
               <Camera className="w-4 h-4 text-amber-400" />
               <h3 className="font-bold text-sm sm:text-base text-zinc-100 font-display uppercase tracking-wider">
-                Profile Photos ({count} / {maxLimit})
+                Profile Photos ({isPro ? `${count} / Unlimited` : `${count} / ${MAX_FREE_PHOTOS}`})
               </h3>
               {isPro ? (
                 <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-black text-[9px] uppercase tracking-wider flex items-center gap-1 shadow-xs">
                   <Zap className="w-2.5 h-2.5 fill-current" />
-                  PRO ({MAX_PRO_PHOTOS} Max)
+                  PRO (Unlimited)
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono text-[9px] uppercase tracking-wider">
-                  Non-Subscriber ({MAX_FREE_PHOTOS} Max)
+                  Free Member ({MAX_FREE_PHOTOS} Max)
                 </span>
               )}
             </div>
             <p className="text-xs text-zinc-400 mt-0.5">
               {isPro ? (
-                <>Pro members can upload up to <span className="text-amber-400 font-bold">{MAX_PRO_PHOTOS} photos</span>. Select which photos are public or stay private.</>
+                <>Pro members can upload <span className="text-amber-400 font-bold">unlimited photos</span>. Select which photos are public or stay private.</>
               ) : (
-                <>Non-subscribers can upload only <span className="text-amber-400 font-bold">10 photos</span>. Choose photos to share on the feed or keep private.</>
+                <>Free members can upload up to <span className="text-amber-400 font-bold">{MAX_FREE_PHOTOS} photos</span>. Pro members can upload <span className="text-amber-400 font-bold">unlimited photos</span>.</>
               )}
             </p>
           </div>
@@ -117,7 +117,7 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
                 className="px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-zinc-800 hover:bg-zinc-750 text-amber-400 border border-amber-400/30 flex items-center gap-1 transition-all cursor-pointer"
               >
                 <Zap className="w-3 h-3 fill-current" />
-                <span>Unlock 50 Photos</span>
+                <span>Unlock Unlimited Photos</span>
               </button>
             )}
 
@@ -132,7 +132,7 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
               }`}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{isFull ? `Limit Reached (${maxLimit}/${maxLimit})` : 'Upload Photo'}</span>
+              <span>{isFull ? `Limit Reached (${MAX_FREE_PHOTOS}/${MAX_FREE_PHOTOS})` : 'Upload Photo'}</span>
             </button>
           </div>
         </div>
@@ -141,8 +141,10 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
         <div className="space-y-1.5 pt-1">
           <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
             <span>Storage Capacity</span>
-            <span className={isFull ? 'text-rose-400 font-bold' : count >= maxLimit - 2 ? 'text-amber-400 font-bold' : 'text-zinc-300'}>
-              {count} of {maxLimit} photos used ({remaining} free slots)
+            <span className={isFull ? 'text-rose-400 font-bold' : !isPro && count >= MAX_FREE_PHOTOS - 1 ? 'text-amber-400 font-bold' : 'text-zinc-300'}>
+              {isPro
+                ? `${count} photos uploaded (Unlimited Pro storage)`
+                : `${count} of ${MAX_FREE_PHOTOS} photos used (${remaining} free slot${remaining === 1 ? '' : 's'})`}
             </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-zinc-950 overflow-hidden border border-zinc-850">
@@ -150,11 +152,11 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
               className={`h-full rounded-full transition-all duration-300 ${
                 isFull
                   ? 'bg-rose-500'
-                  : count >= maxLimit - 2
+                  : !isPro && count >= MAX_FREE_PHOTOS - 1
                   ? 'bg-amber-400'
                   : 'bg-amber-400/80'
               }`}
-              style={{ width: `${Math.min(100, (count / maxLimit) * 100)}%` }}
+              style={{ width: isPro ? '100%' : `${Math.min(100, (count / MAX_FREE_PHOTOS) * 100)}%` }}
             />
           </div>
         </div>
@@ -419,7 +421,7 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
                 Upload New Photo
               </span>
               <span className="text-[10px] font-mono text-zinc-500">
-                {remaining} slot{remaining > 1 ? 's' : ''} available
+                {isPro ? 'Unlimited Pro slots available' : `${remaining} slot${remaining === 1 ? '' : 's'} available`}
               </span>
             </div>
           )}
@@ -439,8 +441,8 @@ export const AthletePhotosGallery: React.FC<AthletePhotosGalleryProps> = ({
             </h4>
             <p className="text-xs text-zinc-400 leading-relaxed">
               {isPro
-                ? `Pro members can upload up to ${MAX_PRO_PHOTOS} photos. Choose what photos to publish on the community feed or keep in your private vault.`
-                : `Non-subscribers can upload only ${MAX_FREE_PHOTOS} photos. Choose what photos to publish on the feed or keep private.`}
+                ? 'Pro members can upload unlimited photos. Choose what photos to publish on the community feed or keep in your private vault.'
+                : `Free members can upload up to ${MAX_FREE_PHOTOS} photos. Pro members can upload unlimited photos.`}
             </p>
           </div>
           {activeFilter !== 'all' ? (

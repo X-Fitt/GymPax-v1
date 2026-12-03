@@ -58,7 +58,8 @@ import {
   UserSubscription,
   ActiveWorkout,
   WorkoutPlan,
-  WorkoutExercise
+  WorkoutExercise,
+  PersonalRecord
 } from '../../types';
 import {
   getRegisteredAthletes,
@@ -89,6 +90,7 @@ import { getSuggestedAthletes, SuggestedAthleteItem } from '../../utils/suggeste
 import { BeforeAfterShowcase } from './BeforeAfterShowcase';
 import { PhotoUploadModal } from './PhotoUploadModal';
 import { AthletePhotosGallery } from './AthletePhotosGallery';
+import { UserSocialProfileSection } from './UserSocialProfileSection';
 import { WorkoutSessionCardModal } from './WorkoutSessionCardModal';
 import { HistoricalPostsModal } from './HistoricalPostsModal';
 import { SocialShareModal } from './SocialShareModal';
@@ -109,12 +111,23 @@ import {
   getCustomExercises,
   addSocialPost,
   getWorkoutHistory,
+  getActivePlan,
+  getPersonalRecords,
   saveUserProfile,
   saveSharedPlanToMyCustomPlans,
   getCustomWorkoutPrograms,
   getPersonalProgramsTotalCount,
   MAX_FREE_PERSONALIZED_PLANS
 } from '../../utils/storage';
+import {
+  getJoinedChallengeIds,
+  saveJoinedChallengeIds,
+  getCompletedChallengeIds,
+  saveCompletedChallengeIds,
+  getChallengeReminderIds,
+  saveChallengeReminderIds,
+  computeLiveMonthlyChallenges
+} from '../../utils/challengeEngine';
 import { FitnessModelPicture } from '../common/FitnessModelPicture';
 import { calculateDistanceMiles } from '../../utils/geoDistance';
 import { ALL_WORLD_COUNTRIES } from '../../data/worldCountries';
@@ -155,6 +168,11 @@ interface SocialFeedViewProps {
     initialPhotoCaption?: string;
   } | null;
   onClearPendingWorkoutToShare?: () => void;
+  onCancelPendingWorkoutToShare?: (workout?: ActiveWorkout | null) => void;
+  workoutHistory?: ActiveWorkout[];
+  activePlan?: WorkoutPlan | null;
+  personalRecords?: PersonalRecord[];
+  onNavigateToWorkout?: () => void;
 }
 
 // Synthesize Hevy-style exercise breakdown for feed cards
@@ -379,10 +397,16 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
   onUpdateUserProfile,
   rewardsProfile,
   onUpdateRewardsProfile,
+  onOpenRewardsModal,
   subscription,
   onOpenProModal,
   pendingWorkoutToShare,
-  onClearPendingWorkoutToShare
+  onClearPendingWorkoutToShare,
+  onCancelPendingWorkoutToShare,
+  workoutHistory,
+  activePlan,
+  personalRecords,
+  onNavigateToWorkout
 }) => {
   // Primary Community Pillar: 'feed' | 'discover' | 'challenges' | 'leaderboards' | 'photos'
   const [socialTab, setSocialTab] = useState<'feed' | 'discover' | 'challenges' | 'leaderboards' | 'photos'>(() => {
@@ -498,28 +522,15 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
 
   const [selectedLeaderboardCity, setSelectedLeaderboardCity] = useState<string>(() => userProfile?.cityOrTown || 'Austin');
   const [leaderboardLocationSearch, setLeaderboardLocationSearch] = useState<string>('');
-  // Joined challenges state (3 joined by default for the Joined Challenges card)
-  const [joinedChallengeIds, setJoinedChallengeIds] = useState<string[]>([
-    'chal_monthly_vol',
-    'chal_consistency_20',
-    'chal_zero_skip_weeks'
-  ]);
+  // Joined challenges state persisted in localStorage
+  const [joinedChallengeIds, setJoinedChallengeIds] = useState<string[]>(() => getJoinedChallengeIds());
   const [visibleJoinedChallengesCount, setVisibleJoinedChallengesCount] = useState<number>(3);
   const [visiblePopularChallengesCount, setVisiblePopularChallengesCount] = useState<number>(3);
   const [visibleOtherChallengesCount, setVisibleOtherChallengesCount] = useState<number>(3);
   const [visibleLeaderboardCount, setVisibleLeaderboardCount] = useState<number>(5);
-  const [completedChallengeIds, setCompletedChallengeIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem('gympax_completed_challenges_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
+  const [completedChallengeIds, setCompletedChallengeIds] = useState<string[]>(() => getCompletedChallengeIds());
+  const [challengeReminderIds, setChallengeReminderIds] = useState<string[]>(() => getChallengeReminderIds());
+  const [incompleteChallengeWarning, setIncompleteChallengeWarning] = useState<CommunityChallengeItem | null>(null);
   const [selectedChallengeModal, setSelectedChallengeModal] = useState<CommunityChallengeItem | null>(null);
   // Track which feed cards have all exercises expanded
   const [expandedExercisesPostIds, setExpandedExercisesPostIds] = useState<Record<string, boolean>>({});
@@ -620,7 +631,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
 
 
   // Photo management state
-  const [userPhotos, setUserPhotos] = useState<UserCommunityPhoto[]>(getUserPhotos);
+  const [userPhotos, setUserPhotos] = useState<UserCommunityPhoto[]>(() => getUserPhotos(subscription?.isPro));
   const [showPhotoUploadModal, setShowPhotoUploadModal] = useState<boolean>(false);
   const [uploadInitialTag, setUploadInitialTag] = useState<PhotoTagType>('physique');
 
@@ -761,8 +772,8 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
   }, [userProfile]);
 
   useEffect(() => {
-    setUserPhotos(getUserPhotos());
-  }, []);
+    setUserPhotos(getUserPhotos(subscription?.isPro));
+  }, [subscription?.isPro]);
 
   // Compute feed posts & historical archive
   const { displayPosts, allOtherUsersLatestPosts, historicalPostsByUserId } = useMemo(() => {
@@ -1291,10 +1302,13 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
   };
 
   const handleCancelWorkoutPost = () => {
+    const workoutToRestore = activeWorkoutToPost || pendingWorkoutToShare?.workout || null;
     setActiveWorkoutToPost(null);
     setWorkoutPostPhoto(null);
     setWorkoutPostCaption('');
-    if (onClearPendingWorkoutToShare) {
+    if (onCancelPendingWorkoutToShare) {
+      onCancelPendingWorkoutToShare(workoutToRestore);
+    } else if (onClearPendingWorkoutToShare) {
       onClearPendingWorkoutToShare();
     }
   };
@@ -1448,32 +1462,57 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
     }
   ) => {
     if (userId === 'u_me' || userId === 'ath_current_user' || userName === userProfile?.name) {
-      const myPhotos = getUserPhotos();
+      const myPhotos = getUserPhotos(subscription?.isPro);
       const ownAthlete: NearbyAthlete = {
         id: 'ath_current_user',
         uniqueId: getUserLifterId(userProfile),
         name: userProfile?.name || 'Alex Hunter',
+        username: userProfile?.username,
+        tagline: userProfile?.tagline,
         avatarSeed: 'user_alex',
         badge: (rewardsProfile?.section as any) || 'PRO',
         level: userProfile?.experienceLevel || 'Intermediate',
-        area: userArea || userProfile?.homeTownAddress || 'Local Area',
+        area:
+          userProfile?.cityOrTown ||
+          userProfile?.homeTownAddress ||
+          userArea ||
+          'Austin, TX',
         city: userProfile?.cityOrTown || 'Austin, TX',
-        gymName: userProfile?.gymName || 'Local Gym',
+        country: userProfile?.country,
+        gymName: userProfile?.gymName || 'Ironworks Performance Gym',
         distanceMiles: 0,
         primaryGoal: userProfile?.primaryGoal || 'Hypertrophy & Aesthetics',
-        favoriteLifts: `Focus: ${userProfile?.focusWeakpoint || 'Compound Progression'}`,
+        favoriteLifts:
+          userProfile?.favoriteLifts ||
+          `Focus: ${userProfile?.focusWeakpoint || 'Compound Progression'}`,
         trainingDaysPerWeek: userProfile?.daysPerWeek || 5,
         streakDays: rewardsProfile?.currentStreakDays || 14,
         lastActive: 'Active Now',
-        workoutSplit: `${userProfile?.daysPerWeek || 5}-Day Periodized Split`,
-        bio: userProfile?.bio || '',
+        workoutSplit:
+          userProfile?.workoutSplit ||
+          activePlan?.title ||
+          `${userProfile?.daysPerWeek || 5}-Day Periodized Split`,
+        trainingStyle: userProfile?.trainingStyle || 'Bodybuilding & Hypertrophy',
+        preferredWorkoutTime:
+          userProfile?.preferredWorkoutTime || 'Evening Crew (5:00 PM – 8:00 PM)',
+        yearsLifting: userProfile?.yearsLifting ?? 4,
+        trainingBuddyStatus:
+          userProfile?.trainingBuddyStatus || 'Open to Gym Buddies & Spotters',
+        instagramHandle: userProfile?.instagramHandle,
+        stravaOrSocialLink: userProfile?.stravaOrSocialLink,
+        bio:
+          userProfile?.bio ||
+          'Dedicated lifter focused on compound progression, balanced muscular symmetry, and consistent weekly training blocks.',
         connectionStatus: 'connected',
-        joinedDate: 'Joined GymPax',
-        prs: [
-          { exercise: 'Barbell Flat Bench', weight: '120 kg' },
-          { exercise: 'Barbell Squat', weight: '160 kg' },
-          { exercise: 'Conventional Deadlift', weight: '200 kg' }
-        ],
+        joinedDate: userProfile?.joinedDate || 'Joined GymPax',
+        prs:
+          userProfile?.customPrs && userProfile.customPrs.length > 0
+            ? userProfile.customPrs
+            : [
+                { exercise: 'Barbell Flat Bench', weight: '120 kg' },
+                { exercise: 'Barbell Squat', weight: '160 kg' },
+                { exercise: 'Conventional Deadlift', weight: '200 kg' }
+              ],
         photos: myPhotos,
         beforePhotoUrl: myPhotos.find(p => p.tag === 'before')?.url,
         afterPhotoUrl: myPhotos.find(p => p.tag === 'after' || p.tag === 'physique')?.url
@@ -1565,6 +1604,15 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
       syncUserProfileToNearbyAthletes(updated);
     }
     showToast('Athlete bio updated');
+  };
+
+  const handleSaveFullSocialProfile = (updatedProfile: UserProfile) => {
+    if (onUpdateUserProfile) {
+      onUpdateUserProfile(updatedProfile);
+    }
+    saveUserProfile(updatedProfile);
+    syncUserProfileToNearbyAthletes(updatedProfile);
+    showToast('Athlete social profile saved');
   };
 
   const cheerOptions: { emoji: '💪' | '🔥' | '⚡' | '🏆' | '🦍'; label: string }[] = [
@@ -2207,581 +2255,80 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
     leaderboardLocationSearch
   ]);
 
-  // Active Monthly Challenges (Strava / Peloton / Gymshark Lifting Club / Hevy style)
+  // Active Monthly Challenges linked directly to user's completed workouts, exercises, and active training program
   const monthlyChallenges: CommunityChallengeItem[] = useMemo(() => {
-    const history = getWorkoutHistory();
-    const totalVol = history.reduce((s, w) => s + (w.totalVolumeKg || 0), 0);
-    const displayTargetVol = unit === 'kg' ? 100000 : 220000;
-    const displayCurrentVol = unit === 'kg' ? Math.round(totalVol) : Math.round(totalVol * 2.20462);
-
-    return [
-      {
-        id: 'chal_monthly_vol',
-        title: `100K ${unit.toUpperCase()} Monthly Tonnage Club`,
-        subtitle: 'Accumulate 100,000+ total volume across compound & accessory sets this month.',
-        targetLabel: `${displayCurrentVol.toLocaleString()} / ${displayTargetVol.toLocaleString()} ${unit}`,
-        currentValue: displayCurrentVol,
-        targetValue: displayTargetVol,
-        unitLabel: unit,
-        participantsCount: 1420,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'GLOBAL TONNAGE QUEST · STRAVA & HEVY STYLE',
-        heroTagline: 'Move the weight of a commercial airliner in 30 days of pure mechanical tension!',
-        energeticPitch:
-          'Inspired by Strava’s legendary global volume clubs and Hevy’s monthly tonnage leaderboards, the 100K Monthly Tonnage Club is the ultimate test of work capacity! Every single working set you crush—from heavy barbell squats and deadlifts to high-rep cable finishers—stacks onto your cumulative monthly iron meter. Step up to the platform, stack the plates, and prove your work ethic alongside 1,400+ relentless lifters!',
-        whyJoinBullets: [
-          'Builds dense myofibrillar & sarcoplasmic hypertrophy through sustained weekly volume',
-          'Every compound and isolation exercise automatically counts toward your 100K total',
-          'Unlocks the Challenge Conqueror badge + 10 Rank Points upon completion',
-          'Compete side-by-side with top volume lifters on the Community Leaderboard'
-        ],
-        officialRules: [
-          'All completed working sets logged in the Workout Logger count automatically (weight × reps).',
-          'Warm-up sets at RPE < 5 are excluded from competitive tonnage totals.',
-          'Hit 100% of the monthly tonnage target before the 30-day clock expires to claim +10 Rank Points.'
-        ],
-        proTips: [
-          'Prioritize multi-joint compound lifts (Squats, RDLs, Leg Press, Incline Presses) for massive tonnage surges.',
-          'Add 1–2 back-off sets at 10–12 reps after your top heavy sets to skyrocket total volume safely.',
-          'Stay consistent with 4–5 sessions per week so volume compounds effortlessly.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '25K Iron Ignition', rewardText: 'First quarter of total monthly volume locked in' },
-          { tier: 'Silver', thresholdPct: 60, title: '60K Tonnage Engine', rewardText: 'Passed the halfway mark with unstoppable momentum' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '100K Tonnage Club Finisher', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_consistency_20',
-        title: '20-Session Iron Consistency',
-        subtitle: 'Complete 20 verified workouts in 30 days without breaking your weekly split.',
-        targetLabel: `${Math.min(20, history.length)} / 20 Sessions`,
-        currentValue: Math.min(20, history.length),
-        targetValue: 20,
-        unitLabel: 'sessions',
-        participantsCount: 2185,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'HABIT STREAK QUEST · PELOTON & GYMSHARK STYLE',
-        heroTagline: '20 sessions. 30 days. Zero excuses. Forge an unbreakable gym habit!',
-        energeticPitch:
-          'Modeled after Peloton’s most popular Monthly Gold Streak challenges and Gymshark’s "66 Days to Change Your Life" habit campaigns, the 20-Session Iron Consistency challenge rewards pure, gritty discipline! Talent means nothing without showing up. Clock in 5 sessions a week across four weeks, lock in your routine, and transform training from a chore into an automatic lifestyle!',
-        whyJoinBullets: [
-          'Cements automatic neuro-habit pathways by hitting 5 workouts per week',
-          'Dramatically accelerates progressive overload and recovery rhythm',
-          'Our #1 most-joined community challenge with over 2,100 active lifters',
-          'Instant +10 Rank Points boost the moment your 20th session is logged'
-        ],
-        officialRules: [
-          'Each logged workout must last at least 25 minutes or include 8+ completed working sets.',
-          'Maximum of 1 qualifying workout session credited per calendar day.',
-          'Complete all 20 sessions within the 30-day window to earn +10 Rank Points.'
-        ],
-        proTips: [
-          'Lock in your training time the night before—pack your gym bag and pre-workout in advance.',
-          'On low-energy days, never skip entirely: run a focused 35-minute compound session to keep the chain alive.',
-          'Use a 4-day Upper/Lower or 5-day Push/Pull/Legs split for optimal recovery between sessions.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '5-Session Spark', rewardText: 'Week 1 habit locked in—momentum is building' },
-          { tier: 'Silver', thresholdPct: 60, title: '12-Session Iron Habit', rewardText: 'Over halfway to an unbreakable monthly routine' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '20-Session Immortal', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_pr_hunter',
-        title: 'Progressive Overload PR Hunter',
-        subtitle: 'Log at least 5 new Personal Records (weight or rep PRs) on compound lifts.',
-        targetLabel: `4 / 5 PRs Hit`,
-        currentValue: 4,
-        targetValue: 5,
-        unitLabel: 'PRs',
-        participantsCount: 940,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'STRENGTH BREAKTHROUGH · HEVY PR ARENA',
-        heroTagline: 'Shatter your ceilings! Hunt down 5 all-time Personal Records this month!',
-        energeticPitch:
-          'Built for lifters who refuse to plateau! Inspired by Hevy’s live PR celebration badges and powerbuilding peaking blocks, the Progressive Overload PR Hunter challenge dares you to beat your logbook 5 times in a single month. Whether you add +2.5kg to the bar on Bench Press or squeeze out 1 extra rep on Romanian Deadlifts, every breakthrough counts toward your +10 Rank Points!',
-        whyJoinBullets: [
-          'Forces intentional progressive overload instead of going through the motions',
-          'Both 1RM load increases and rep-max PRs (e.g. 8RM or 10RM) qualify',
-          'Triggers automatic PR celebration banners in the Community Feed',
-          'Awards +10 Rank Points when you smash your 5th Personal Record'
-        ],
-        officialRules: [
-          'Qualifying PRs include heaviest weight lifted, highest estimated 1RM, or rep PR at a given weight.',
-          'Must be logged on compound barbell, dumbbell, or machine movements with strict execution.',
-          'Hit 5 verified PRs within the monthly challenge window to claim +10 Rank Points.'
-        ],
-        proTips: [
-          'Use micro-loading (+1.25kg or +2.5kg) on overhead press and bench press for steady weekly PRs.',
-          'Track your top set in the 5–8 rep range and aim to beat your previous session by just 1 rep.',
-          'Eat a high-carb pre-workout meal 90 minutes before your heavy compound sessions.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 20, title: 'First Blood PR (1/5)', rewardText: 'First personal record shattered this month' },
-          { tier: 'Silver', thresholdPct: 60, title: 'Triple Threat Breaker (3/5)', rewardText: '3 PRs crushed—strength is climbing fast' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '5x PR Apex Predator', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_hypertrophy_10k',
-        title: '10,000 Rep Hypertrophy Marathon',
-        subtitle: 'Complete 10,000 controlled working reps across all muscle groups this month.',
-        targetLabel: `6,450 / 10,000 Reps`,
-        currentValue: 6450,
-        targetValue: 10000,
-        unitLabel: 'reps',
-        participantsCount: 1680,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'HIGH-VOLUME PUMP · GYMSHARK LIFTING CLUB DROP',
-        heroTagline: 'Chase the ultimate skin-splitting pump across 10,000 mind-muscle reps!',
-        energeticPitch:
-          'Channeling Golden-Era bodybuilding marathons and Gymshark Lifting Club hypertrophy drops, the 10,000 Rep Hypertrophy Marathon is all about time under tension, deep stretch under load, and skin-splitting pumps! High-rep lateral raises, deep hack squats, cable flyes, and controlled bicep curls all feed the counter as you sculpt 3D muscle bellies and race to 10,000 reps!',
-        whyJoinBullets: [
-          'Maximizes metabolic stress, cellular swelling, and mind-muscle connection',
-          'Perfect for lifters running Push/Pull/Legs, Arnold Split, or Upper/Lower hypertrophy blocks',
-          'Rewards high-rep accessory work on delts, arms, calves, and abs',
-          'Earn +10 Rank Points and permanent finisher recognition at 10,000 reps'
-        ],
-        officialRules: [
-          'Every completed rep across barbell, dumbbell, cable, machine, and bodyweight sets counts.',
-          'Maintain controlled eccentric tempo (2–3 seconds down) with full range of motion.',
-          'Reach 10,000 cumulative reps before the challenge timer ends to unlock +10 Rank Points.'
-        ],
-        proTips: [
-          'Superset antagonist muscle groups (e.g., Biceps + Triceps or Chest + Back) to double rep density.',
-          'Finish every workout with 3–4 high-rep pump sets (15–20 reps) on lateral delts, calves, or core.',
-          'Averaging ~500 reps per workout across 20 sessions gets you across the 10,000-rep finish line!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '2,500 Rep Pump Igniter', rewardText: 'Hypertrophy engine warmed up and firing' },
-          { tier: 'Silver', thresholdPct: 60, title: '6,000 Rep Volume Titan', rewardText: 'Deep into hypertrophy territory—pumps are unreal' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '10,000 Rep Sculpted Legend', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_big3_specialist',
-        title: 'Big-3 Compound Specialist',
-        subtitle: 'Log 12+ heavy working sets each of Squat, Bench Press, and Deadlift variations.',
-        targetLabel: `28 / 36 Compound Sets`,
-        currentValue: 28,
-        targetValue: 36,
-        unitLabel: 'sets',
-        participantsCount: 1120,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'POWERBUILDING TRIAL · BARBELL CLUB SERIES',
-        heroTagline: 'Respect the iron! Master the Squat, Bench, and Deadlift with 36 heavy sets!',
-        energeticPitch:
-          'Inspired by classic barbell club showdowns and powerbuilding strength challenges on Hevy and Strong, the Big-3 Compound Specialist challenge brings you back to raw, foundational strength. Log 12 working sets of Squat variations, 12 working sets of Bench Press variations, and 12 working sets of Hinges/Deadlifts this month to build thick, dense power from head to toe!',
-        whyJoinBullets: [
-          'Builds raw systemic strength across the three king compound movement patterns',
-          'Includes variations like Front Squat, Hack Squat, Incline Bench, and Romanian Deadlifts',
-          'Sharpens barbell technique, bracing mechanics, and neuromuscular drive',
-          'Claim +10 Rank Points when you complete your 36th heavy compound set'
-        ],
-        officialRules: [
-          'Log 36 total heavy working sets across Squat, Bench Press, and Deadlift movement families.',
-          'Working sets must be performed at RPE 7.5 or higher (5–10 rep range recommended).',
-          'Complete all 36 compound sets within the month to earn +10 Rank Points.'
-        ],
-        proTips: [
-          'Hit 3 working sets of each Big-3 lift once per week (3 sets × 3 lifts × 4 weeks = 36 sets!).',
-          'Alternate heavy barbell days with joint-friendly variations like Romanian Deadlifts and Incline DB Press.',
-          'Use the built-in Rest Timer (2–3 minutes between heavy compound sets) to maintain peak bar speed.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '9 Compound Sets Logged', rewardText: 'Week 1 platform foundation complete' },
-          { tier: 'Silver', thresholdPct: 60, title: '22 Compound Sets Crushed', rewardText: 'Bar path and bracing locked in' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '36-Set Big-3 Master', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_zero_skip_weeks',
-        title: '4-Week Unbroken Split Streak',
-        subtitle: 'Hit every scheduled training day in your weekly split for 4 consecutive weeks.',
-        targetLabel: `3 / 4 Weeks Completed`,
-        currentValue: 3,
-        targetValue: 4,
-        unitLabel: 'weeks',
-        participantsCount: 2540,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'ELITE DISCIPLINE · UNBROKEN CHAIN EVENT',
-        heroTagline: 'Four weeks. Zero missed split days. Prove your iron willpower!',
-        energeticPitch:
-          'Inspired by Strava’s 4-Week Streak badges and Peloton’s Perfect Month accolades, the 4-Week Unbroken Split Streak is where true athletes separate themselves from the pack. Whether your personalized plan is a 3-day Full Body split or a 5-day PPL routine, hit every single scheduled workout for 4 straight weeks without breaking the chain and claim +10 Rank Points!',
-        whyJoinBullets: [
-          'Adapts fairly to your personal split (3-day, 4-day, 5-day, or 6-day program)',
-          'Streak Freeze shields protect your chain if an unexpected recovery day is needed',
-          'Over 2,500 community athletes are fighting to keep their 4-week streak alive',
-          'Rewards +10 Rank Points and elite bragging rights on the Iron Streak leaderboard'
-        ],
-        officialRules: [
-          'Complete all scheduled workouts in your active weekly split for 4 consecutive weeks.',
-          'Planned rest days do not break your streak—only skipped training days count against you.',
-          'Finish Week 4 unbroken to unlock +10 Rank Points and the Challenge Conqueror badge.'
-        ],
-        proTips: [
-          'Keep a Streak Freeze Shield in reserve from the Rewards Vault just in case travel or life happens.',
-          'Never miss a Monday—starting Week 1–4 with an early Monday session sets the tone for the entire week.',
-          'Share your weekly check-in to the Community Feed so your gym buddies hold you accountable!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: 'Week 1 Unbroken', rewardText: '7 days of 100% split adherence complete' },
-          { tier: 'Silver', thresholdPct: 50, title: 'Week 2 Halfway Lock', rewardText: 'Two full microcycles conquered with zero skips' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '4-Week Iron Will Champion', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_upper_body_pump',
-        title: 'Upper Body Armor — 150 Working Sets',
-        subtitle: 'Complete 150 total working sets across Chest, Back, Shoulders, and Arms this month.',
-        targetLabel: `95 / 150 Upper Sets`,
-        currentValue: 95,
-        targetValue: 150,
-        unitLabel: 'sets',
-        participantsCount: 860,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'HYPERTROPHY SPECIALIZATION · TORSO BUILDER',
-        heroTagline: 'Build a thick, wide V-taper with 150 high-intensity upper body working sets!',
-        energeticPitch:
-          'Inspired by classic bodybuilding torso specialization blocks on Gymshark Lifting Club and Hevy, Upper Body Armor challenges you to log 150 quality working sets across your pressing, pulling, delt, and arm movements in 30 days. Pack on upper-body density, widen your lats and capped delts, and claim +10 Rank Points when you hit set #150!',
-        whyJoinBullets: [
-          'Balances horizontal/vertical pressing with heavy rows and vertical pulls',
-          'Counts all barbell, dumbbell, cable, and machine upper-body sets',
-          'Ideal for Push/Pull/Legs, Arnold Split, or Upper/Lower lifters',
-          'Awards +10 Rank Points and Challenge Conqueror recognition at 150 sets'
-        ],
-        officialRules: [
-          'All logged working sets targeting Chest, Back, Shoulders, Biceps, and Triceps count.',
-          'Sets must be taken within 1–3 reps of muscular failure (RPE 7–10).',
-          'Complete 150 upper-body sets before the monthly timer ends to claim +10 Rank Points.'
-        ],
-        proTips: [
-          'Pair heavy compound presses with high-rep cable rows and face pulls for shoulder health.',
-          'Add 3–4 sets of lateral raises twice a week to rapidly accumulate high-value delt volume.',
-          'Around 35–40 upper-body sets per week puts you right on pace to finish strong!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '38 Upper Sets Logged', rewardText: 'Week 1 upper-body pump locked in' },
-          { tier: 'Silver', thresholdPct: 60, title: '90 Upper Sets Crushed', rewardText: 'Torso volume compounding fast' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '150-Set Upper Armor Finisher', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_leg_day_warrior',
-        title: 'Never Skip Leg Day — 8 Heavy Lower Sessions',
-        subtitle: 'Complete 8 dedicated lower-body workouts featuring Squats, Leg Press, or Hinges.',
-        targetLabel: `5 / 8 Leg Sessions`,
-        currentValue: 5,
-        targetValue: 8,
-        unitLabel: 'sessions',
-        participantsCount: 790,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'LOWER BODY GRIT · IRON WHEELS CHALLENGE',
-        heroTagline: 'Separating contenders from champions—8 brutal leg days in 30 days!',
-        energeticPitch:
-          'Anyone can train chest and biceps on a Friday night, but real athletes build their foundation from the ground up! Modeled after viral "Never Skip Leg Day" community gauntlets on Strava and Hevy, this challenge demands 8 full lower-body sessions in a single month. Step into the squat rack, embrace the burn across quads, hamstrings, and glutes, and earn your +10 Rank Points!',
-        whyJoinBullets: [
-          'Locks in 2 dedicated lower-body sessions per week for 4 straight weeks',
-          'Drives massive systemic hormone and strength carryover to all lifts',
-          'Covers Quads, Hamstrings, Glutes, and Calves across compounds & machines',
-          'Unlock +10 Rank Points upon logging your 8th verified leg session'
-        ],
-        officialRules: [
-          'Each qualifying leg workout must include at least 10 working sets for lower-body muscles.',
-          'Must include at least one primary knee-flexion or hip-hinge compound lift per session.',
-          'Complete all 8 lower-body sessions this month to earn +10 Rank Points.'
-        ],
-        proTips: [
-          'Split your 2 weekly leg days into one Quad-focused day and one Hamstring/Glute-focused day.',
-          'Log your walking lunges, hack squats, and seated leg curls right after your main barbell lift.',
-          'Prioritize 8+ hours of sleep after heavy lower-body sessions for maximal leg growth.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '2 Leg Days Survived', rewardText: 'First week of lower-body grit complete' },
-          { tier: 'Silver', thresholdPct: 60, title: '5 Leg Days Conquered', rewardText: 'Past the halfway mark—wheels are growing' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '8-Session Leg Day Warrior', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_core_conditioning',
-        title: 'Iron Core & Conditioning — 12 Finisher Circuits',
-        subtitle: 'Tack on 12 core & metabolic conditioning finishers at the end of your lifting sessions.',
-        targetLabel: `7 / 12 Finishers`,
-        currentValue: 7,
-        targetValue: 12,
-        unitLabel: 'finishers',
-        participantsCount: 640,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'ATHLETIC ENGINE · PELOTON & FUNCTIONAL STYLE',
-        heroTagline: 'Bulletproof your midsection and gas tank with 12 post-workout finishers!',
-        energeticPitch:
-          'Inspired by Peloton Strength+ core blocks and functional conditioning challenges, the Iron Core & Conditioning challenge turns the final 10 minutes of your workout into a furnace! Add a 3-times-a-week ab and conditioning finisher—hanging leg raises, cable crunches, planks, or sled pushes—to forge rock-solid trunk stability that boosts your Squat and Deadlift while earning +10 Rank Points!',
-        whyJoinBullets: [
-          'Strengthens intra-abdominal bracing for heavier, safer compound lifts',
-          'Takes just 8–10 focused minutes at the end of 3 workouts per week',
-          'Improves work capacity and inter-set recovery speed',
-          'Claim +10 Rank Points when you complete your 12th finisher session'
-        ],
-        officialRules: [
-          'Log at least 3 working sets of direct Core/Abdominal or Conditioning work in a workout.',
-          'Up to 3 qualifying finisher sessions per week count toward the 12-session goal.',
-          'Complete all 12 finishers within the month to unlock +10 Rank Points.'
-        ],
-        proTips: [
-          'Treat abs like any other muscle group: use progressive overload on Cable Crunches and Hanging Leg Raises.',
-          'Superset an upper-ab movement with a lower-ab movement to finish in under 8 minutes.',
-          'Exhale fully at peak contraction on every rep for maximum rectus abdominis recruitment.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '3 Finishers Logged', rewardText: 'Week 1 core stability ignited' },
-          { tier: 'Silver', thresholdPct: 60, title: '7 Finishers Crushed', rewardText: 'Midsection bracing noticeably stronger' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '12-Finisher Iron Core Master', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_calisthenics_mastery',
-        title: 'Calisthenics & Bodyweight Control — 300 Pull-Ups & Dips',
-        subtitle: 'Accumulate 300 total reps of Pull-Ups, Chin-Ups, and Parallel Bar Dips this month.',
-        targetLabel: `185 / 300 Bodyweight Reps`,
-        currentValue: 185,
-        targetValue: 300,
-        unitLabel: 'reps',
-        participantsCount: 580,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'RELATIVE STRENGTH · NIKE TRAINING CLUB & CALISTHENICS STYLE',
-        heroTagline: 'Master your own bodyweight with 300 strict Pull-Ups, Chin-Ups, and Dips!',
-        energeticPitch:
-          'Inspired by Nike Training Club (NTC) bodyweight mastery collections and global street-workout calisthenics showdowns, this challenge tests your true pound-for-pound relative strength! Whether you perform weighted pull-ups, strict bodyweight chin-ups, or deep chest dips on parallel bars, stack up 300 total reps in 30 days and claim +10 Rank Points!',
-        whyJoinBullets: [
-          'Builds elite pound-for-pound upper-body pulling and pushing mastery',
-          'Counts strict bodyweight, weighted, and band-assisted Pull-Ups, Chin-Ups, and Dips',
-          'Decompresses the spine while sculpting wide lats and horseshoe triceps',
-          'Awards +10 Rank Points upon hitting your 300th cumulative rep'
-        ],
-        officialRules: [
-          'All logged reps of Pull-Ups, Chin-Ups, Neutral-Grip Pull-Ups, and Parallel Bar Dips count.',
-          'Full range of motion required: dead hang to chin-over-bar on pulls, 90° elbow flexion on dips.',
-          'Reach 300 cumulative reps within the monthly window to claim +10 Rank Points.'
-        ],
-        proTips: [
-          'Do "Grease the Groove" sets of 5–8 strict pull-ups between warm-up sets on every upper-body day.',
-          'Superset Pull-Ups and Parallel Bar Dips at the end of your workout for a massive upper-body pump.',
-          'Just 15 total reps across 20 workouts (or 25 reps across 12 workouts) gets you to 300!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '75 Bodyweight Reps', rewardText: 'Grip strength and scapular control locked in' },
-          { tier: 'Silver', thresholdPct: 60, title: '180 Rep Bar Specialist', rewardText: 'Relative strength climbing rapidly' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '300-Rep Calisthenics Master', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_early_bird_grind',
-        title: '5 AM Dawn Patrol — 10 Morning Sessions',
-        subtitle: 'Complete 10 focused gym workouts before 9:00 AM to win the morning.',
-        targetLabel: `6 / 10 Morning Workouts`,
-        currentValue: 6,
-        targetValue: 10,
-        unitLabel: 'sessions',
-        participantsCount: 520,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'MORNING DISCIPLINE · GARMIN & PELOTON DAWN PATROL',
-        heroTagline: 'Beat the sunrise! Crush 10 early-morning lifting sessions before the world wakes up!',
-        energeticPitch:
-          'Modeled after Garmin Connect’s coveted "Early Riser" badges and Peloton’s legendary Dawn Patrol crew, the 5 AM Dawn Patrol challenge is for lifters who get their iron work done before most people hit snooze! Eliminate evening schedule excuses, flood your brain with morning endorphins, log 10 morning sessions this month, and earn +10 Rank Points!',
-        whyJoinBullets: [
-          'Zero evening distractions or crowded squat racks during early morning hours',
-          'Spikes morning dopamine, mental clarity, and metabolic rate for the entire day',
-          'Requires just 2–3 morning workouts per week across the month',
-          'Unlocks +10 Rank Points and Dawn Patrol finisher status at 10 sessions'
-        ],
-        officialRules: [
-          'Qualifying workouts must be started and logged before 9:00 AM local time.',
-          'Minimum session duration of 25 minutes or 8+ completed working sets.',
-          'Complete 10 morning sessions within the month to claim +10 Rank Points.'
-        ],
-        proTips: [
-          'Lay out your training clothes, lifting belt, and shaker bottle the night before.',
-          'Drink 500ml of water with electrolytes immediately upon waking before touching the barbell.',
-          'Add 2 extra minutes of dynamic warm-up sets to lubricate joints for early-morning heavy lifts.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 30, title: '3 Sunrise Sessions', rewardText: 'Early-bird circadian rhythm activated' },
-          { tier: 'Silver', thresholdPct: 60, title: '6 Dawn Patrol Check-Ins', rewardText: 'Morning training is now second nature' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '10x Dawn Patrol Commander', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_posterior_chain',
-        title: 'Posterior Chain Powerhouse — 80 Back & Hamstring Sets',
-        subtitle: 'Complete 80 working sets targeting Back, Traps, Glutes, and Hamstrings this month.',
-        targetLabel: `52 / 80 Posterior Sets`,
-        currentValue: 52,
-        targetValue: 80,
-        unitLabel: 'sets',
-        participantsCount: 490,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'STRUCTURAL BALANCE · HEVY & STRONG PULL SERIES',
-        heroTagline: 'Build a thick back, powerful glutes, and steel hamstrings with 80 posterior sets!',
-        energeticPitch:
-          'Most lifters over-train the "mirror muscles" in front and neglect the engine in the back! Inspired by structural-balance challenges on Hevy and Strong, Posterior Chain Powerhouse dares you to log 80 high-effort working sets across Barbell Rows, Lat Pulldowns, Romanian Deadlifts, Hip Thrusts, and Leg Curls. Bulletproof your spine and posture while earning +10 Rank Points!',
-        whyJoinBullets: [
-          'Corrects rounded shoulders and anterior dominance from desk work and heavy pressing',
-          'Builds 3D back thickness, lower-back resilience, and explosive hip extension',
-          'Includes all Back, Rear Delt, Glute, and Hamstring compound and machine sets',
-          'Awards +10 Rank Points when you complete your 80th posterior-chain working set'
-        ],
-        officialRules: [
-          'All working sets targeting Back, Lats, Traps, Rear Delts, Glutes, and Hamstrings qualify.',
-          'Maintain strict torso control without excessive momentum on rows and hinges.',
-          'Complete 80 posterior-chain sets this month to unlock +10 Rank Points.'
-        ],
-        proTips: [
-          'Aim for a 1.5-to-1 pulling-to-pressing ratio in your weekly upper-body programming.',
-          'Pause for 1 full second at peak contraction on seated cable rows, face pulls, and leg curls.',
-          '20 posterior sets per week (e.g., 12 Back sets + 8 Hamstring/Glute sets) hits 80 right on schedule!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '20 Posterior Sets', rewardText: 'Pulling and hinge mechanics locked in' },
-          { tier: 'Silver', thresholdPct: 60, title: '48 Posterior Sets', rewardText: 'Noticeably thicker upper back and stronger hinges' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '80-Set Posterior Powerhouse', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_time_under_tension',
-        title: '1,000 Active Training Minutes Club',
-        subtitle: 'Accumulate 1,000 total minutes of logged gym training time across the month.',
-        targetLabel: `680 / 1,000 Minutes`,
-        currentValue: 680,
-        targetValue: 1000,
-        unitLabel: 'mins',
-        participantsCount: 450,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'ENDURANCE & GRIT · PELOTON ACTIVE MINUTES STYLE',
-        heroTagline: 'Clock in 1,000 focused minutes under the iron this month!',
-        energeticPitch:
-          'Directly inspired by Peloton’s flagship Active Minutes challenges and Garmin’s Monthly Intensity Minutes badges, the 1,000 Active Training Minutes Club rewards total time invested in your craft! Every minute you spend warming up, lifting heavy, resting with intent, and stretching in the Workout Logger adds to your monthly clock. Cross the 1,000-minute mark and claim +10 Rank Points!',
-        whyJoinBullets: [
-          'Rewards complete, unhurried workouts including proper warm-ups and accessory work',
-          'Works seamlessly across strength, hypertrophy, and conditioning sessions',
-          'Just ~250 minutes per week (e.g., five 50-minute sessions) completes the challenge',
-          'Earn +10 Rank Points and the 1,000-Minute Club finisher accolade'
-        ],
-        officialRules: [
-          'All active workout durations logged in the app count toward your 1,000-minute goal.',
-          'Individual sessions are capped at 120 credited minutes to prevent idle timer inflation.',
-          'Reach 1,000 total minutes before month-end to earn +10 Rank Points.'
-        ],
-        proTips: [
-          'Five 50-minute workouts per week (or four 65-minute workouts) puts you over 1,000 minutes easily.',
-          'Include a 5-minute dynamic warm-up and a 5-minute post-lift mobility cooldown on every session.',
-          'Keep rest periods structured with the Rest Timer so every minute in the gym is productive.'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '250 Minutes Logged', rewardText: 'Over 4 hours of focused iron work complete' },
-          { tier: 'Silver', thresholdPct: 60, title: '600 Minutes Crushed', rewardText: '10 full hours of training in the bank' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '1,000-Minute Iron Clock Finisher', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_unilateral_symmetry',
-        title: 'Unilateral Symmetry & Stabilizer — 60 Single-Limb Sets',
-        subtitle: 'Log 60 working sets of single-arm or single-leg exercises to erase imbalances.',
-        targetLabel: `36 / 60 Unilateral Sets`,
-        currentValue: 36,
-        targetValue: 60,
-        unitLabel: 'sets',
-        participantsCount: 410,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'SYMMETRY & PREHAB · ATHLETIC PERFORMANCE SERIES',
-        heroTagline: 'Fix left-to-right imbalances with 60 brutal unilateral working sets!',
-        energeticPitch:
-          'Inspired by pro athletic prehab protocols on Nike Training Club and bodybuilding symmetry blocks, this challenge shines a spotlight on single-limb mastery! Bulgarian Split Squats, Single-Arm Dumbbell Rows, Walking Lunges, Single-Arm Cable Lateral Raises, and Concentration Curls expose weak links, fire up hip and shoulder stabilizers, and earn you +10 Rank Points!',
-        whyJoinBullets: [
-          'Eliminates left-vs-right strength asymmetries that stall barbell PRs',
-          'Recruits deep hip, core, and rotator-cuff stabilizer muscles',
-          'Includes all dumbbell, cable, and machine single-arm or single-leg exercises',
-          'Claim +10 Rank Points upon completing your 60th unilateral set'
-        ],
-        officialRules: [
-          'Qualifying sets must be unilateral (each limb works independently via dumbbells, cables, or split stances).',
-          'Always start each set with your weaker side and match the exact reps on your stronger side.',
-          'Complete 60 unilateral sets this month to earn +10 Rank Points.'
-        ],
-        proTips: [
-          'Swap one bilateral accessory movement per workout for a unilateral variation (e.g., Bulgarian Split Squats).',
-          'Use straps on heavy Single-Arm Dumbbell Rows so grip never limits your lat contraction.',
-          'Logging just 3–4 unilateral sets across 16 workouts gets you to 60 sets!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '15 Unilateral Sets', rewardText: 'Left-to-right stabilizer activation underway' },
-          { tier: 'Silver', thresholdPct: 60, title: '36 Unilateral Sets', rewardText: 'Noticeable balance and bilateral carryover' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '60-Set Symmetry Specialist', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      },
-      {
-        id: 'chal_mobility_recovery',
-        title: 'Active Recovery & Mobility Flow — 12 Post-Lift Sessions',
-        subtitle: 'Complete 12 dedicated warm-up mobility or post-workout decompression flows.',
-        targetLabel: `8 / 12 Mobility Flows`,
-        currentValue: 8,
-        targetValue: 12,
-        unitLabel: 'flows',
-        participantsCount: 375,
-        daysLeft: 12,
-        rewardPts: 10,
-        categoryBadge: 'LONGEVITY & RECOVERY · GARMIN & NTC MOBILITY',
-        heroTagline: 'Train hard, recover smarter! Log 12 mobility & joint-longevity flows!',
-        energeticPitch:
-          'Inspired by Garmin Connect’s Body Battery recovery challenges and Peloton & Nike Training Club restorative mobility series, this challenge proves that recovery is where growth actually happens! Dedicate 10 minutes three times a week to thoracic spine openers, hip 90/90 stretches, ankle dorsiflexion work, and shoulder dislocations to unlock deeper squat depth and pain-free pressing—plus +10 Rank Points!',
-        whyJoinBullets: [
-          'Unlocks deeper squat depth, smoother overhead mobility, and healthier joints',
-          'Reduces Delayed Onset Muscle Soreness (DOMS) between heavy training days',
-          'Takes just 3 mobility check-ins per week alongside your regular split',
-          'Awards +10 Rank Points when you complete your 12th recovery flow'
-        ],
-        officialRules: [
-          'Complete at least 8–10 minutes of targeted mobility, foam rolling, or static decompression stretching.',
-          'Can be logged as a post-workout cooldown or a standalone active recovery day session.',
-          'Finish all 12 flows within the month to claim +10 Rank Points.'
-        ],
-        proTips: [
-          'Pair thoracic extensions and band pull-aparts before Bench/Overhead days, and 90/90 hip openers before Squat days.',
-          'Hold post-workout static stretches for 45–60 seconds with slow nasal breathing to shift into parasympathetic recovery.',
-          'Dead hangs from a pull-up bar for 60 seconds after deadlifts feel amazing for spinal decompression!'
-        ],
-        milestones: [
-          { tier: 'Bronze', thresholdPct: 25, title: '3 Mobility Flows', rewardText: 'Joint range of motion opening up' },
-          { tier: 'Silver', thresholdPct: 60, title: '7 Mobility Flows', rewardText: 'Faster recovery between heavy compound days' },
-          { tier: 'Gold Finisher', thresholdPct: 100, title: '12-Flow Longevity Athlete', rewardText: '+10 Rank Points & Challenge Conqueror Badge' }
-        ]
-      }
-    ];
-  }, [unit]);
+    const resolvedHistory = workoutHistory || getWorkoutHistory();
+    const resolvedPlan = activePlan !== undefined ? activePlan : getActivePlan();
+    const resolvedPRs = personalRecords || getPersonalRecords();
+    return computeLiveMonthlyChallenges(resolvedHistory, resolvedPlan, resolvedPRs, unit);
+  }, [workoutHistory, activePlan, personalRecords, unit]);
 
   const isProMember = Boolean(subscription?.isPro || (subscription?.plan && subscription.plan !== 'free'));
   const FREE_CHALLENGE_LIMIT = 3;
+
+  // Automatically mark any joined challenge as complete as soon as the user physically completes the required exercises/programs
+  useEffect(() => {
+    const newlyCompleted: CommunityChallengeItem[] = [];
+    for (const chal of monthlyChallenges) {
+      const isJoined = joinedChallengeIds.includes(chal.id);
+      const isAlreadyCompleted = completedChallengeIds.includes(chal.id);
+      if (isJoined && !isAlreadyCompleted && chal.currentValue >= chal.targetValue) {
+        newlyCompleted.push(chal);
+      }
+    }
+
+    if (newlyCompleted.length > 0) {
+      const nextCompleted = [
+        ...completedChallengeIds,
+        ...newlyCompleted.map(c => c.id).filter(id => !completedChallengeIds.includes(id))
+      ];
+      setCompletedChallengeIds(nextCompleted);
+      saveCompletedChallengeIds(nextCompleted);
+
+      const nextReminders = challengeReminderIds.filter(
+        id => !newlyCompleted.some(c => c.id === id)
+      );
+      if (nextReminders.length !== challengeReminderIds.length) {
+        setChallengeReminderIds(nextReminders);
+        saveChallengeReminderIds(nextReminders);
+      }
+
+      let lastRewardMsg = '';
+      for (const chal of newlyCompleted) {
+        const rewardRes = awardChallengeCompleted(chal.id, chal.title);
+        if (onUpdateRewardsProfile) {
+          onUpdateRewardsProfile(rewardRes.profile);
+        }
+        lastRewardMsg = `🏆 Auto-Completed Joined Challenge: "${chal.title}" (+10 PTS)!`;
+      }
+      if (lastRewardMsg) {
+        showToast(lastRewardMsg);
+        try {
+          confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } });
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [monthlyChallenges, joinedChallengeIds, completedChallengeIds, challengeReminderIds, onUpdateRewardsProfile]);
+
+  useEffect(() => {
+    const handleAutoCompletedEvent = () => {
+      setCompletedChallengeIds(getCompletedChallengeIds());
+      setChallengeReminderIds(getChallengeReminderIds());
+    };
+    window.addEventListener('gympax:challenges-auto-completed', handleAutoCompletedEvent);
+    return () => window.removeEventListener('gympax:challenges-auto-completed', handleAutoCompletedEvent);
+  }, []);
 
   const handleToggleChallenge = (challengeId: string, title: string) => {
     setJoinedChallengeIds(prev => {
       const exists = prev.includes(challengeId);
       if (exists) {
+        const next = prev.filter(id => id !== challengeId);
+        saveJoinedChallengeIds(next);
         showToast(`Left "${title}"`);
-        return prev.filter(id => id !== challengeId);
+        return next;
       } else {
         if (!isProMember && prev.length >= FREE_CHALLENGE_LIMIT) {
           showToast(`Free members can join up to 3 challenges. Upgrade to Pro for unlimited challenges! 👑`);
@@ -2790,26 +2337,44 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
           }
           return prev;
         }
-        showToast(`Joined "${title}"! Complete the challenge to earn +10 Rank Points!`);
-        return [...prev, challengeId];
+        const next = [...prev, challengeId];
+        saveJoinedChallengeIds(next);
+        showToast(`Joined "${title}"! Progress is linked to your workouts & will complete automatically at 100%!`);
+        return next;
       }
     });
   };
 
   const handleCompleteChallenge = (challenge: CommunityChallengeItem) => {
-    if (!joinedChallengeIds.includes(challenge.id)) {
-      setJoinedChallengeIds(prev => [...prev, challenge.id]);
-    }
-    if (!completedChallengeIds.includes(challenge.id)) {
-      const nextCompleted = [...completedChallengeIds, challenge.id];
-      setCompletedChallengeIds(nextCompleted);
-      try {
-        localStorage.setItem('gympax_completed_challenges_v1', JSON.stringify(nextCompleted));
-      } catch {
-        // ignore
+    const latestChal = monthlyChallenges.find(c => c.id === challenge.id) || challenge;
+
+    // Users cannot manually mark a challenge as complete until they have physically completed the required exercises/programs
+    if (latestChal.currentValue < latestChal.targetValue) {
+      if (!challengeReminderIds.includes(latestChal.id)) {
+        const nextReminders = [...challengeReminderIds, latestChal.id];
+        setChallengeReminderIds(nextReminders);
+        saveChallengeReminderIds(nextReminders);
       }
+      setIncompleteChallengeWarning(latestChal);
+      return;
     }
-    const rewardRes = awardChallengeCompleted(challenge.id, challenge.title);
+
+    if (!joinedChallengeIds.includes(latestChal.id)) {
+      const nextJoined = [...joinedChallengeIds, latestChal.id];
+      setJoinedChallengeIds(nextJoined);
+      saveJoinedChallengeIds(nextJoined);
+    }
+    if (!completedChallengeIds.includes(latestChal.id)) {
+      const nextCompleted = [...completedChallengeIds, latestChal.id];
+      setCompletedChallengeIds(nextCompleted);
+      saveCompletedChallengeIds(nextCompleted);
+    }
+    if (challengeReminderIds.includes(latestChal.id)) {
+      const nextReminders = challengeReminderIds.filter(id => id !== latestChal.id);
+      setChallengeReminderIds(nextReminders);
+      saveChallengeReminderIds(nextReminders);
+    }
+    const rewardRes = awardChallengeCompleted(latestChal.id, latestChal.title);
     if (onUpdateRewardsProfile) {
       onUpdateRewardsProfile(rewardRes.profile);
     }
@@ -2991,7 +2556,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                     <span>Leaderboards</span>
                   </button>
 
-                  {/* 8. Physique Photos */}
+                  {/* 8. My Profile */}
                   <button
                     type="button"
                     data-option="photos"
@@ -3002,7 +2567,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                       setSocialTab('photos');
                       setActiveSocialOption(null);
                       setShowFeedRequests(false);
-                      showToast('Opened Community Physique & Gym Photos');
+                      showToast('Opened My Profile');
                     }}
                     className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap snap-center active:opacity-85 ${
                       socialTab === 'photos'
@@ -3010,7 +2575,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                         : 'bg-zinc-950 hover:bg-zinc-850 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
                     }`}
                   >
-                    <span>Physique Photos</span>
+                    <span>My Profile</span>
                   </button>
                 </div>
 
@@ -3971,6 +3536,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
         const renderChallengeArticle = (chal: CommunityChallengeItem, isJoinedCard: boolean) => {
           const isJoined = joinedChallengeIds.includes(chal.id);
           const isCompleted = completedChallengeIds.includes(chal.id);
+          const hasReminder = challengeReminderIds.includes(chal.id);
           const pct = isCompleted
             ? 100
             : Math.min(100, Math.round((chal.currentValue / chal.targetValue) * 100));
@@ -3989,12 +3555,17 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                     </span>
                     {isJoined && (
                       <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[10px]">
-                        JOINED
+                        JOINED · AUTO-TRACKING
                       </span>
                     )}
                     {isCompleted && (
                       <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[10px]">
                         COMPLETED ✓
+                      </span>
+                    )}
+                    {hasReminder && !isCompleted && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40 font-mono font-bold text-[10px]">
+                        REMINDER ACTIVE
                       </span>
                     )}
                   </div>
@@ -4013,6 +3584,15 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                   </p>
                 )}
 
+                {chal.linkedProgramExercises && chal.linkedProgramExercises.length > 0 && (
+                  <p className="text-[11px] text-zinc-400 leading-snug">
+                    <span className="text-zinc-300 font-semibold">
+                      Linked Program ({chal.linkedProgramTitle || 'Active Program'}):
+                    </span>{' '}
+                    {chal.linkedProgramExercises.slice(0, 3).join(' · ')}
+                  </p>
+                )}
+
                 <button
                   type="button"
                   onClick={e => {
@@ -4027,7 +3607,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
               </div>
 
               <div className="space-y-3 pt-2 border-t border-zinc-800/80" onClick={e => e.stopPropagation()}>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] font-mono">
                     <span className="text-zinc-300">
                       {isCompleted
@@ -4048,6 +3628,27 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
+                  {!isCompleted && (hasReminder || isJoined) && chal.remainingRequirementText && (
+                    <div
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] leading-snug flex items-start gap-1.5 ${
+                        hasReminder
+                          ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                          : 'bg-zinc-950/80 border-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      <AlertTriangle
+                        className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                          hasReminder ? 'text-amber-400' : 'text-zinc-400'
+                        }`}
+                      />
+                      <span>
+                        <strong className="text-amber-300 font-mono uppercase text-[10px] mr-1">
+                          {hasReminder ? 'Remaining Reminder:' : 'Remaining to Auto-Complete:'}
+                        </strong>
+                        {chal.remainingRequirementText}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-1.5">
@@ -4060,7 +3661,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                         type="button"
                         onClick={() => handleCompleteChallenge(chal)}
                         className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-750 text-amber-300 border border-amber-400/30 text-[11px] font-bold cursor-pointer transition-colors"
-                        title="Mark challenge complete and claim +10 points"
+                        title="Check challenge completion status"
                       >
                         Complete (+10 PTS)
                       </button>
@@ -4847,11 +4448,30 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* PILLAR 4: PHYSIQUE VAULT & TRANSFORMATIONS                            */}
+      {/* PILLAR 4: MY PROFILE, PHYSIQUE VAULT & TRANSFORMATIONS                */}
       {/* ===================================================================== */}
       {socialTab === 'photos' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <UserSocialProfileSection
+            userProfile={userProfile}
+            onSaveProfile={handleSaveFullSocialProfile}
+            rewardsProfile={rewardsProfile}
+            subscription={subscription}
+            workoutHistory={workoutHistory}
+            activePlan={activePlan}
+            personalRecords={personalRecords}
+            connectedFriendsCount={athletes.filter(a => a.connectionStatus === 'connected').length}
+            photosCount={userPhotos.length}
+            unit={unit}
+            userArea={userArea}
+            onUpdateArea={handleUpdateArea}
+            onPreviewPublicModal={() =>
+              handleOpenUserProfile('u_me', userProfile?.name || 'Alex Hunter')
+            }
+            onOpenRewardsModal={onOpenRewardsModal}
+          />
+
+          <div className="flex items-center justify-between pt-2">
             <div>
               <h2 className="text-base font-bold text-zinc-100">Physique & Transformation Vault</h2>
               <p className="text-xs text-zinc-400">
@@ -4864,7 +4484,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                 setUploadInitialTag('physique');
                 setShowPhotoUploadModal(true);
               }}
-              disabled={userPhotos.length >= getUserPhotoLimit(subscription?.isPro)}
+              disabled={!subscription?.isPro && userPhotos.length >= getUserPhotoLimit(subscription?.isPro)}
               className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-bold text-xs cursor-pointer transition-colors"
             >
               Upload Photo
@@ -4905,13 +4525,157 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
       {/* MODALS & OVERLAYS                                                     */}
       {/* ===================================================================== */}
       <ChallengeDetailModal
-        challenge={selectedChallengeModal}
+        challenge={
+          selectedChallengeModal
+            ? monthlyChallenges.find(c => c.id === selectedChallengeModal.id) || selectedChallengeModal
+            : null
+        }
         isJoined={selectedChallengeModal ? joinedChallengeIds.includes(selectedChallengeModal.id) : false}
         isCompleted={selectedChallengeModal ? completedChallengeIds.includes(selectedChallengeModal.id) : false}
+        hasReminder={selectedChallengeModal ? challengeReminderIds.includes(selectedChallengeModal.id) : false}
         onClose={() => setSelectedChallengeModal(null)}
         onToggleJoin={handleToggleChallenge}
         onCompleteChallenge={handleCompleteChallenge}
       />
+
+      {/* Incomplete Challenge Warning & Remaining Reminder Popup Modal */}
+      {incompleteChallengeWarning && (() => {
+        const liveWarningChal =
+          monthlyChallenges.find(c => c.id === incompleteChallengeWarning.id) || incompleteChallengeWarning;
+        const isWarnJoined = joinedChallengeIds.includes(liveWarningChal.id);
+        const warnPct = Math.min(
+          100,
+          Math.round((liveWarningChal.currentValue / Math.max(1, liveWarningChal.targetValue)) * 100)
+        );
+        const remainingAmount = Math.max(0, liveWarningChal.targetValue - liveWarningChal.currentValue);
+
+        return (
+          <div
+            className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={() => setIncompleteChallengeWarning(null)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-zinc-900 border border-amber-400/80 p-5 sm:p-6 shadow-2xl text-zinc-100 space-y-4"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-400 shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold block">
+                      Challenge Not Completed Yet
+                    </span>
+                    <h3 className="text-sm sm:text-base font-extrabold text-zinc-100 leading-snug">
+                      Physical Exercise Completion Required
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIncompleteChallengeWarning(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  aria-label="Close warning modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                You cannot manually mark <strong className="text-zinc-100">&ldquo;{liveWarningChal.title}&rdquo;</strong> as complete. Challenges are linked directly to your active training program and completed exercises—once you physically finish the remaining exercises, this joined challenge will mark itself as <strong className="text-emerald-400">Complete automatically (+10 PTS)</strong>.
+              </p>
+
+              {/* Progress & Remaining Reminder Box */}
+              <div className="p-3.5 rounded-xl bg-zinc-950 border border-amber-400/40 space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-zinc-300 font-semibold">
+                      Completed: {liveWarningChal.currentValue.toLocaleString()} / {liveWarningChal.targetValue.toLocaleString()} {liveWarningChal.unitLabel}
+                    </span>
+                    <span className="text-amber-400 font-bold">{warnPct}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#F6721D] to-amber-400 transition-all duration-300"
+                      style={{ width: `${warnPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-400/40 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-mono">
+                    <span className="font-bold text-amber-300 uppercase">
+                      Remaining Reminder Set
+                    </span>
+                    <span className="font-bold text-amber-400">
+                      {remainingAmount.toLocaleString()} {liveWarningChal.unitLabel} remaining
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-100 font-medium leading-snug">
+                    {liveWarningChal.remainingRequirementText}
+                  </p>
+                </div>
+
+                {liveWarningChal.linkedProgramExercises && liveWarningChal.linkedProgramExercises.length > 0 && (
+                  <div className="space-y-1.5 pt-0.5">
+                    <span className="text-[11px] font-semibold text-zinc-300 block">
+                      Qualifying Exercises in Your Program ({liveWarningChal.linkedProgramTitle || 'Active Split'}):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {liveWarningChal.linkedProgramExercises.map((exName, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-200 font-mono text-[10px]"
+                        >
+                          {exName}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-1">
+                {!isWarnJoined && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleToggleChallenge(liveWarningChal.id, liveWarningChal.title);
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Join Challenge to Auto-Track
+                  </button>
+                )}
+
+                {onNavigateToWorkout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncompleteChallengeWarning(null);
+                      setSelectedChallengeModal(null);
+                      onNavigateToWorkout();
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <Dumbbell className="w-3.5 h-3.5" />
+                    <span>Go to My Workouts</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIncompleteChallengeWarning(null)}
+                  className="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-750 text-zinc-200 border border-zinc-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Keep Reminder
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {sidebarWhatsAppAthlete && (
         <WhatsAppConnectModal
@@ -5149,6 +4913,7 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
           isOwnProfile={isInspectingOwnProfile}
           userProfile={userProfile}
           onUpdateBio={handleSaveMyBio}
+          onUpdateFullProfile={handleSaveFullSocialProfile}
           rewardsProfile={rewardsProfile}
         />
       )}
@@ -5679,6 +5444,13 @@ export const SocialFeedView: React.FC<SocialFeedViewProps> = ({
                     </p>
                   </div>
                 </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-between gap-2 flex-wrap font-mono text-[11px]">
+                <span className="text-amber-300 font-bold uppercase">Pro Pricing Plans:</span>
+                <span className="text-zinc-100 font-semibold">
+                  $2.99/month · <strong className="text-amber-400">$22.99/year (35% savings)</strong> · $69.99 lifetime
+                </span>
               </div>
             </div>
 

@@ -88,6 +88,7 @@ export interface ActiveWorkout {
     targetMuscle?: string;
     acceptedAt: number;
   };
+  isSingleExerciseSession?: boolean;
 }
 
 export interface ExerciseDefinition {
@@ -354,6 +355,17 @@ export interface NearbyAthlete {
   lastActive: string;
   workoutSplit: string;
   bio: string;
+  username?: string;
+  tagline?: string;
+  trainingStyle?: string;
+  preferredWorkoutTime?: string;
+  yearsLifting?: number;
+  trainingBuddyStatus?: string;
+  instagramHandle?: string;
+  stravaOrSocialLink?: string;
+  profileVisibility?: 'public' | 'connections_only';
+  totalWorkoutsCount?: number;
+  totalVolumeDisplay?: string;
   connectionStatus: ConnectionStatus;
   inviteMessage?: string;
   invitedAt?: string;
@@ -425,6 +437,8 @@ export type UserGender = 'man' | 'woman' | 'skip' | 'male' | 'female' | 'other';
 
 export interface UserProfile {
   name: string;
+  username?: string; // e.g. "@alex_hunter"
+  tagline?: string; // Short training motto / headline
   email?: string;
   age: number;
   gender: UserGender;
@@ -441,6 +455,17 @@ export interface UserProfile {
   gymName?: string;
   gymAddress?: string;
   bio?: string; // Short bio written by the user
+  trainingStyle?: string; // e.g. "Bodybuilding & Hypertrophy", "Powerbuilding"
+  workoutSplit?: string; // e.g. "Push / Pull / Legs (6-Day)"
+  preferredWorkoutTime?: string; // e.g. "Evening Iron (6–9 PM)"
+  yearsLifting?: number; // e.g. 4
+  trainingBuddyStatus?: string; // e.g. "Open to Gym Buddies & Spotters"
+  favoriteLifts?: string; // e.g. "Incline Dumbbell Press, Barbell Squat, Weighted Pull-Ups"
+  customPrs?: { exercise: string; weight: string }[];
+  instagramHandle?: string;
+  stravaOrSocialLink?: string;
+  profileVisibility?: 'public' | 'connections_only';
+  joinedDate?: string;
   // Worldwide Address Sequence: City or town, state, province, country, zip code
   cityOrTown?: string;
   stateOrProvince?: string;

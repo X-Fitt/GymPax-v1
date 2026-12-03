@@ -29,6 +29,7 @@ import { SyncStatus, UserSubscription, UserProfile, EquipmentEnvironment, Reward
 import { AppSettings, AppTheme } from '../../utils/storage';
 import { GymAvatar } from '../common/GymAvatar';
 import { AvatarSelectorModal } from '../common/AvatarSelectorModal';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 interface HeaderProps {
   currentTab: string;
@@ -247,8 +248,8 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Zone 3: Minimalist Actions & Unified Athlete Dropdown */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0 max-w-full">
-          {/* Heart Rate (Quiet, only if active) */}
-          {connectedHeartRate ? (
+          {/* Heart Rate (Stage 2 feature - hidden for Stage 1) */}
+          {false && connectedHeartRate ? (
             <button
               onClick={onOpenTrackerModal}
               title="Connected Wearable Heart Rate"
@@ -270,31 +271,8 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Quick Equipment Location Switcher Toggle */}
-          {onOpenEquipmentModal && (
-            <button
-              type="button"
-              onClick={onOpenEquipmentModal}
-              title={`Active Equipment: ${formatEnvironmentLabel(currentEnvironment)} — Tap to switch equipment setup`}
-              aria-label={`Active Equipment: ${formatEnvironmentLabel(currentEnvironment)}`}
-              className="flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-zinc-900/90 hover:bg-zinc-850 text-zinc-300 hover:text-amber-400 border border-zinc-800 hover:border-amber-400/40 transition-all cursor-pointer text-xs shrink-0"
-            >
-              <span className="text-xs sm:text-sm leading-none">
-                {currentEnvironment === 'home_gym'
-                  ? '🏠'
-                  : currentEnvironment === 'free_weights_only'
-                  ? '⚖️'
-                  : currentEnvironment === 'dumbbell_only'
-                  ? '🦾'
-                  : currentEnvironment === 'bodyweight_travel'
-                  ? '✈️'
-                  : '🏋️'}
-              </span>
-              <span className="font-semibold text-[11px] hidden md:inline truncate max-w-[100px]">
-                {formatEnvironmentLabel(currentEnvironment)}
-              </span>
-            </button>
-          )}
+          {/* In-App PWA Install Prompt Button (auto-hides when installed) */}
+          <PWAInstallButton variant="compact" />
 
           {/* Single Unified Athlete & App Control (Pristine minimalism) */}
           <div className="relative shrink-0" ref={userMenuRef}>
@@ -431,7 +409,7 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <div className="flex items-center gap-2">
                         <User className="w-3.5 h-3.5 text-zinc-400 group-hover:text-amber-400 transition-colors" />
-                        <span>Edit Profile</span>
+                        <span>Edit Setup</span>
                       </div>
                       <ChevronRight className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors" />
                     </button>
@@ -533,49 +511,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   <ChevronRight className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors" />
                 </button>
-
-                {/* Hardware & Setup */}
-                <div className="space-y-0.5 pt-1 border-t border-zinc-800/60">
-                  <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold">
-                    Hardware & Setup
-                  </div>
-
-                  {onOpenEquipmentModal && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        onOpenEquipmentModal();
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Dumbbell className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Equipment Setup</span>
-                      </div>
-                      <span className="text-[10px] text-zinc-400 font-mono">
-                        {formatEnvironmentLabel(currentEnvironment)}
-                      </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowUserMenu(false);
-                      onOpenTrackerModal();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Watch className="w-3.5 h-3.5 text-sky-400" />
-                      <span>Trackers & Heart Rate</span>
-                    </div>
-                    <span className="text-[10px] text-emerald-400 font-mono">
-                      {connectedHeartRate ? `${connectedHeartRate} BPM` : 'Configure'}
-                    </span>
-                  </button>
-                </div>
 
 
                 {/* Unit Preferences (Minimalistic & Sleek) */}

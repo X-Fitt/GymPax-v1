@@ -4,7 +4,6 @@ import {
   Trophy,
   Flame,
   Award,
-  Share2,
   MessageSquare,
   Sparkles,
   Zap,
@@ -54,7 +53,7 @@ interface WorkoutSummaryModalProps {
     photoCaption?: string
   ) => void;
   onShareToFeed?: (attachedPhotoUrl?: string, photoTag?: PhotoTagType, photoCaption?: string) => void;
-  onOpenSocialShareCard: () => void;
+  onOpenSocialShareCard?: () => void;
   rewardResult?: WorkoutRewardResult | null;
   userProfile?: UserProfile | null;
   onUpdateUserProfile?: (profile: UserProfile) => void;
@@ -67,7 +66,6 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
   onClose,
   onShareToCommunity,
   onShareToFeed,
-  onOpenSocialShareCard,
   rewardResult,
   userProfile,
   onUpdateUserProfile,
@@ -92,8 +90,8 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
   const [showSavedPhotosPicker, setShowSavedPhotosPicker] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isLimitReached = profilePhotos.length >= maxQuota;
-  const remainingSlots = Math.max(0, maxQuota - profilePhotos.length);
+  const isLimitReached = !isPro && profilePhotos.length >= MAX_FREE_PHOTOS;
+  const remainingSlots = isPro ? Number.POSITIVE_INFINITY : Math.max(0, MAX_FREE_PHOTOS - profilePhotos.length);
 
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -432,7 +430,9 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
                   Post-Workout Photo
                 </h4>
                 <span className="text-[10px] text-zinc-400 font-mono">
-                  Profile Quota: {profilePhotos.length} / {maxQuota} photos ({remainingSlots} remaining) · {isPro ? 'Pro Member' : 'Non-subscriber limit: 10'}
+                  {isPro
+                    ? `Profile Quota: ${profilePhotos.length} uploaded · Pro Member (Unlimited)`
+                    : `Profile Quota: ${profilePhotos.length} / ${MAX_FREE_PHOTOS} photos (${remainingSlots} remaining) · Free member limit: ${MAX_FREE_PHOTOS}`}
                 </span>
               </div>
             </div>
@@ -453,10 +453,10 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
             <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2 animate-in fade-in">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold">
-                  Delete an older photo (Max {maxQuota} total):
+                  {isPro ? 'Delete an older photo (Unlimited Pro):' : `Delete an older photo (Max ${MAX_FREE_PHOTOS} total):`}
                 </span>
                 <span className="text-[10px] text-zinc-500 font-mono">
-                  {profilePhotos.length}/{maxQuota} used
+                  {isPro ? `${profilePhotos.length} uploaded` : `${profilePhotos.length}/${MAX_FREE_PHOTOS} used`}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1.5 max-h-40 overflow-y-auto pr-1">
@@ -498,7 +498,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
               <div className="flex items-center justify-between gap-1.5 font-bold">
                 <div className="flex items-center gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Photo Vault at Capacity ({profilePhotos.length} / {maxQuota} Photos)</span>
+                  <span>Photo Vault at Capacity ({profilePhotos.length} / {MAX_FREE_PHOTOS} Photos)</span>
                 </div>
                 {!showManagePhotos && (
                   <button
@@ -511,7 +511,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
                 )}
               </div>
               <p className="text-[11px] text-zinc-400 leading-relaxed">
-                You have reached the {maxQuota} photo vault limit. You can still pick an existing saved photo, or capture a selfie / device upload to attach to this workout session!
+                You have reached the {MAX_FREE_PHOTOS} photo vault limit for free members (Pro members get unlimited photos). You can still pick an existing saved photo, or capture a selfie / device upload to attach to this workout session!
               </p>
             </div>
           )}
@@ -865,14 +865,16 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
                   photoTag,
                   photoCaption
                 );
-              } else if (onShareToFeed) {
-                onShareToFeed(
-                  photoUrl,
-                  photoTag,
-                  photoCaption
-                );
+              } else {
+                if (onShareToFeed) {
+                  onShareToFeed(
+                    photoUrl,
+                    photoTag,
+                    photoCaption
+                  );
+                }
+                onClose();
               }
-              onClose();
             }}
             className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-98 shadow-lg shadow-amber-500/20"
           >
@@ -881,17 +883,6 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
           </button>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                onOpenSocialShareCard();
-                onClose();
-              }}
-              className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-750 text-zinc-200 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Share2 className="w-3.5 h-3.5 text-amber-400" />
-              <span>Story Card</span>
-            </button>
-
             <button
               onClick={() => {
                 if (photoPreview && !photoSavedSuccess) {

@@ -849,10 +849,59 @@ export function getActivePlan(): WorkoutPlan {
   return PRESET_WORKOUT_PLANS[0];
 }
 
+const PLAN_COMPLETED_COUNT_KEY = 'soma_plan_completed_count';
+const PLAN_COMPLETED_PLAN_ID_KEY = 'soma_plan_completed_plan_id';
+
+export function resetPlanRoutineProgress(planId?: string): void {
+  try {
+    localStorage.setItem(PLAN_COMPLETED_COUNT_KEY, '0');
+    if (planId) {
+      localStorage.setItem(PLAN_COMPLETED_PLAN_ID_KEY, planId);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getCurrentPlanRoutineIndex(plan?: WorkoutPlan | null): number {
+  if (!plan || !Array.isArray(plan.routines) || plan.routines.length === 0) {
+    return 0;
+  }
+  try {
+    const trackedPlanId = localStorage.getItem(PLAN_COMPLETED_PLAN_ID_KEY);
+    if (trackedPlanId !== plan.id) {
+      localStorage.setItem(PLAN_COMPLETED_PLAN_ID_KEY, plan.id);
+      localStorage.setItem(PLAN_COMPLETED_COUNT_KEY, '0');
+      return 0;
+    }
+    const rawCount = localStorage.getItem(PLAN_COMPLETED_COUNT_KEY);
+    const count = rawCount ? parseInt(rawCount, 10) : 0;
+    if (Number.isNaN(count) || count < 0) {
+      return 0;
+    }
+    return count % plan.routines.length;
+  } catch {
+    return 0;
+  }
+}
+
 export function setActivePlan(plan: WorkoutPlan) {
   try {
+    let previousPlanId: string | null = null;
+    try {
+      const prevRaw = localStorage.getItem(STORAGE_KEYS.ACTIVE_PLAN);
+      if (prevRaw) {
+        previousPlanId = JSON.parse(prevRaw)?.id || null;
+      }
+    } catch {
+      // ignore
+    }
+
     const grounded = groundWorkoutPlan(plan);
     localStorage.setItem(STORAGE_KEYS.ACTIVE_PLAN, JSON.stringify(grounded));
+    if (previousPlanId !== grounded.id) {
+      resetPlanRoutineProgress(grounded.id);
+    }
     queueSyncItem('plan', 'update', grounded);
   } catch {
     // storage error
@@ -932,6 +981,8 @@ export function saveCompletedWorkout(rawWorkout: ActiveWorkout): { prCount: numb
     localStorage.setItem(STORAGE_KEYS.WORKOUT_HISTORY, JSON.stringify(newHistory));
     localStorage.setItem(STORAGE_KEYS.PERSONAL_RECORDS, JSON.stringify(updatedPrs));
     localStorage.removeItem(STORAGE_KEYS.DRAFT_WORKOUT);
+    const currentCount = parseInt(localStorage.getItem(PLAN_COMPLETED_COUNT_KEY) || '0', 10) || 0;
+    localStorage.setItem(PLAN_COMPLETED_COUNT_KEY, String(currentCount + 1));
     queueSyncItem('workout', 'create', workout);
   } catch {
     // ignore
@@ -950,6 +1001,7 @@ export function saveWorkoutHistoryList(history: ActiveWorkout[]): void {
 
 export function resetWorkoutSessionCompletion(planTitle: string, routineNames: string[] = []): ActiveWorkout[] {
   try {
+    resetPlanRoutineProgress();
     const raw = localStorage.getItem(STORAGE_KEYS.WORKOUT_HISTORY);
     const history: ActiveWorkout[] = raw ? JSON.parse(raw) : getWorkoutHistory();
     const planTitleLower = (planTitle || '').toLowerCase().trim();
@@ -1217,7 +1269,7 @@ export async function flushSyncQueue(): Promise<{ syncedCount: number; timestamp
 // CUSTOM UNIQUE EXERCISES STORAGE & COMMUNITY SHARING
 // --------------------------------------------------------------------------
 
-export const MAX_FREE_CUSTOM_EXERCISES = 5;
+export const MAX_FREE_CUSTOM_EXERCISES = 3;
 
 export function getCustomExerciseLimit(isPro?: boolean): number {
   return isPro ? Infinity : MAX_FREE_CUSTOM_EXERCISES;

@@ -34,6 +34,7 @@ import { accessTypeToEnvironment, environmentToAccessType, getSubstituteExercise
 import { syncUserProfileToNearbyAthletes } from './utils/nearbyAthletesStorage';
 import { getRewardsProfile, awardWorkoutCompletion, awardSocialEngagement, WorkoutRewardResult, setStartingFitnessSection } from './utils/rewardsEngine';
 import { applyWearableRecommendation } from './utils/wearableRecommendationEngine';
+import { evaluateAutoCompletedChallenges } from './utils/challengeEngine';
 
 import {
   ActiveWorkout,
@@ -57,6 +58,8 @@ import {
 import {
   getActivePlan,
   setActivePlan,
+  resetPlanRoutineProgress,
+  getCurrentPlanRoutineIndex,
   getWorkoutHistory,
   resetWorkoutSessionCompletion,
   saveCompletedWorkout,
@@ -158,6 +161,7 @@ export default function App() {
 
   // Modals
   const [summaryWorkout, setSummaryWorkout] = useState<ActiveWorkout | null>(null);
+  const [previousTabBeforeShare, setPreviousTabBeforeShare] = useState<string>('workout');
   const [pendingWorkoutToShare, setPendingWorkoutToShare] = useState<{
     workout: ActiveWorkout;
     initialPhotoUrl?: string;
@@ -188,6 +192,13 @@ export default function App() {
     setMemberAccountState(updated);
     saveMemberAccount(updated);
   };
+
+  // Register Service Worker for standalone PWA installability on Android Chrome & modern browsers
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    }
+  }, []);
 
   // Automated recurring weekly progress email digest check (dispatches once a week)
   useEffect(() => {
@@ -277,8 +288,13 @@ export default function App() {
     accessTypeToEnvironment(userProfile?.equipmentAccess) ||
     'commercial_gym';
 
+  // Stage 2 feature gate: hide fitness tracker & wearable connections during Stage 1
+  const ENABLE_STAGE_2_FITNESS_TRACKERS = false;
+
   // Live heart rate telemetry from primary tracker
-  const primaryConnectedDevice = connectedDevices.find(d => d.isConnected);
+  const primaryConnectedDevice = ENABLE_STAGE_2_FITNESS_TRACKERS
+    ? connectedDevices.find(d => d.isConnected)
+    : undefined;
   const [liveHeartRate, setLiveHeartRate] = useState<number>(
     primaryConnectedDevice?.currentHeartRateBpm || 128
   );
@@ -455,8 +471,17 @@ export default function App() {
       } catch {}
     }
     if (aiPlan) {
-      setActivePlanState(aiPlan);
-      setActivePlan(aiPlan);
+      const adapted = adaptPlanForEnvironment(aiPlan, env);
+      resetPlanRoutineProgress(adapted.id);
+      setActivePlanState(adapted);
+      setActivePlan(adapted);
+      if (activeWorkout) {
+        setActiveWorkout(null);
+      }
+      if (activeDraft) {
+        setActiveDraft(null);
+        saveDraftWorkout(null);
+      }
     }
     if (profile.fitnessSection && profile.fitnessSection !== 'Elite') {
       const updatedRewards = setStartingFitnessSection(profile.fitnessSection as 'Beginner' | 'Intermediate' | 'Pro');
@@ -539,6 +564,7 @@ export default function App() {
 
   const handleSelectPlan = (plan: WorkoutPlan) => {
     const adapted = adaptPlanForEnvironment(plan, currentEnvironment);
+    resetPlanRoutineProgress(adapted.id);
     setActivePlanState(adapted);
     setActivePlan(adapted);
     // Discard any active in-progress workout or saved draft as confirmed by user in the warning popup
@@ -583,6 +609,54 @@ export default function App() {
   const handleUpdateActivePlan = (plan: WorkoutPlan) => {
     setActivePlanState(plan);
     setActivePlan(plan);
+    if (activeDraft && plan.routines?.length > 0) {
+      const currentRoutineIdx = getCurrentPlanRoutineIndex(plan);
+      const currentRoutine =
+        plan.routines.find(r => r.dayName === activeDraft.title) ||
+        plan.routines[currentRoutineIdx] ||
+        plan.routines[0];
+      if (currentRoutine) {
+        const existingIds = new Set(activeDraft.exercises.map(e => (e.exerciseId || e.id || '').toLowerCase()));
+        const addedItems = currentRoutine.exercises.filter(
+          e => !existingIds.has((e.exerciseId || e.id || '').toLowerCase())
+        );
+        if (addedItems.length > 0) {
+          const newExercises: WorkoutExercise[] = addedItems.map((item, idx) => {
+            const def = resolveCatalogExercise(item.id || item.exerciseId || item.name, item.primary_muscle);
+            return {
+              id: def.id,
+              exerciseId: def.id,
+              name: def.name,
+              targetMuscle: def.primaryMuscle as WorkoutExercise['targetMuscle'],
+              primary_muscle: def.primary_muscle || def.rawPrimaryMuscle || def.primaryMuscle,
+              equipment: def.equipment as WorkoutExercise['equipment'],
+              cdnUrl: def.cdnUrl || def.cdn_url,
+              cdn_url: def.cdn_url || def.cdnUrl,
+              restSeconds: 75,
+              sets: Array.from({ length: item.defaultSets || 3 }).map((_, sIdx) => ({
+                id: `s_adj_${Date.now()}_${idx}_${sIdx}`,
+                setNumber: sIdx + 1,
+                type: 'normal',
+                weightKg: def.equipment === 'Bodyweight' ? 0 : 40,
+                weightLbs: def.equipment === 'Bodyweight' ? 0 : 90,
+                reps: parseInt((item.targetReps || '10').split('-')[0], 10) || 10,
+                rpe: item.targetRpe || 8.5,
+                completed: false
+              }))
+            };
+          });
+          const updatedDraft: ActiveWorkout = {
+            ...activeDraft,
+            exercises: [...activeDraft.exercises, ...newExercises]
+          };
+          setActiveDraft(updatedDraft);
+          saveDraftWorkout(updatedDraft);
+          if (activeWorkout && activeWorkout.id === activeDraft.id) {
+            setActiveWorkout(updatedDraft);
+          }
+        }
+      }
+    }
     setSyncStatus(prev => ({ ...prev, pendingSyncCount: getSyncQueue().length }));
   };
 
@@ -668,7 +742,11 @@ export default function App() {
       date: new Date().toISOString().split('T')[0]
     };
 
-    if (routine.wearableRecommendation && routine.wearableDecision === 'accepted') {
+    if (
+      ENABLE_STAGE_2_FITNESS_TRACKERS &&
+      routine.wearableRecommendation &&
+      routine.wearableDecision === 'accepted'
+    ) {
       newWorkout = applyWearableRecommendation(newWorkout, routine.wearableRecommendation);
     }
 
@@ -690,7 +768,8 @@ export default function App() {
       isCompleted: false,
       durationSeconds: 0,
       totalVolumeKg: 0,
-      date: new Date().toISOString().split('T')[0]
+      date: new Date().toISOString().split('T')[0],
+      isSingleExerciseSession: exercises.length === 1
     };
     initiateWorkoutWithPreCheck(newWorkout);
   };
@@ -783,14 +862,28 @@ export default function App() {
     finishedWorkout.prCount = prCount;
 
     const updatedHistory = getWorkoutHistory();
+    const updatedPRs = getPersonalRecords();
     setWorkoutHistory(updatedHistory);
-    setPersonalRecords(getPersonalRecords());
+    setPersonalRecords(updatedPRs);
     setActiveWorkout(null);
     setActiveDraft(null);
 
     // Award exactly 1 Grit for completing the workout and evaluate streak multipliers!
     const rewardResult = awardWorkoutCompletion(finishedWorkout, updatedHistory);
-    setRewardsProfile(rewardResult.updatedProfile);
+    let latestProfile = rewardResult.updatedProfile;
+
+    // Automatically evaluate and complete any joined challenges whose required exercises/programs were physically completed!
+    const autoChallengeRes = evaluateAutoCompletedChallenges(
+      updatedHistory,
+      activePlan,
+      updatedPRs,
+      settings.weightUnit
+    );
+    if (autoChallengeRes.updatedRewardsProfile) {
+      latestProfile = autoChallengeRes.updatedRewardsProfile;
+    }
+
+    setRewardsProfile(latestProfile);
     setLastRewardResult(rewardResult);
 
     setSummaryWorkout(finishedWorkout);
@@ -989,7 +1082,24 @@ export default function App() {
         currentTab={currentTab}
         onTabChange={tab => {
           setShowFrontPage(false);
+          setActiveWorkout(null);
+          setShowLibrary(false);
+          setShowOnboarding(false);
+          setShowProModal(false);
+          setShowRewardsModal(false);
+          setShowGlossaryModal(false);
+          setShowTermsModal(false);
+          setShowPlateCalc(false);
+          setShow1RMCalc(false);
+          setShowEquipmentModal(false);
+          setShowSyncModal(false);
+          setSummaryWorkout(null);
+          setShareWorkoutModal(null);
+          setShowRegisterModal(false);
           setCurrentTab(tab);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('gympax:navigate-tab', { detail: { tab } }));
+          }
         }}
         syncStatus={syncStatus}
         onOpenSyncModal={() => setShowSyncModal(true)}
@@ -1020,7 +1130,7 @@ export default function App() {
       />
 
       {/* Main Content Hub */}
-      <main className="flex-1 pb-28 md:pb-12 relative w-full max-w-full overflow-x-hidden">
+      <main className="flex-1 pb-24 md:pb-24 relative w-full max-w-full overflow-x-hidden">
         {currentTab === 'dashboard' && (
           <DashboardView
             userProfile={userProfile}
@@ -1201,6 +1311,18 @@ export default function App() {
             onOpenProModal={() => setShowProModal(true)}
             pendingWorkoutToShare={pendingWorkoutToShare}
             onClearPendingWorkoutToShare={() => setPendingWorkoutToShare(null)}
+            onCancelPendingWorkoutToShare={workout => {
+              const workoutToRestore = workout || pendingWorkoutToShare?.workout || null;
+              setPendingWorkoutToShare(null);
+              if (workoutToRestore) {
+                setSummaryWorkout(workoutToRestore);
+              }
+              setCurrentTab(previousTabBeforeShare || 'workout');
+            }}
+            workoutHistory={workoutHistory}
+            activePlan={activePlan}
+            personalRecords={personalRecords}
+            onNavigateToWorkout={() => setCurrentTab('workout')}
           />
         )}
 
@@ -1220,10 +1342,30 @@ export default function App() {
         )}
       </main>
 
-      {/* Ergonomic Mobile Bottom Nav Bar */}
+      {/* Ergonomic Bottom Nav Bar — viewable across all pages */}
       <BottomNav
-        currentTab={currentTab}
-        onTabChange={tab => setCurrentTab(tab)}
+        currentTab={activeWorkout ? 'workout' : currentTab}
+        onTabChange={tab => {
+          setShowFrontPage(false);
+          setActiveWorkout(null);
+          setShowLibrary(false);
+          setShowOnboarding(false);
+          setShowProModal(false);
+          setShowRewardsModal(false);
+          setShowGlossaryModal(false);
+          setShowTermsModal(false);
+          setShowPlateCalc(false);
+          setShow1RMCalc(false);
+          setShowEquipmentModal(false);
+          setShowSyncModal(false);
+          setSummaryWorkout(null);
+          setShareWorkoutModal(null);
+          setShowRegisterModal(false);
+          setCurrentTab(tab);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('gympax:navigate-tab', { detail: { tab } }));
+          }
+        }}
       />
 
 
@@ -1259,11 +1401,12 @@ export default function App() {
           initialDistanceUnit={(localStorage.getItem('soma_distance_unit') as 'mi' | 'km') || userProfile?.distanceUnit || 'km'}
           connectedDevices={connectedDevices}
           onToggleDevice={handleToggleDevice}
+          currentPlan={activePlan}
         />
       )}
 
-      {/* Fitness Tracker & Wearables Modal */}
-      {showTrackerModal && (
+      {/* Fitness Tracker & Wearables Modal (Stage 2) */}
+      {ENABLE_STAGE_2_FITNESS_TRACKERS && showTrackerModal && (
         <FitnessTrackerModal
           devices={connectedDevices}
           onToggleDevice={handleToggleDevice}
@@ -1281,9 +1424,13 @@ export default function App() {
           }}
           onFinishWorkout={handleFinishWorkout}
           onCancelWorkout={() => {
+            const wasSingleExercise = Boolean(activeWorkout?.isSingleExerciseSession);
             setActiveWorkout(null);
             setActiveDraft(null);
             saveDraftWorkout(null);
+            if (wasSingleExercise) {
+              setShowLibrary(true);
+            }
           }}
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
@@ -1300,8 +1447,15 @@ export default function App() {
         <WorkoutSummaryModal
           workout={summaryWorkout}
           unit={settings.weightUnit}
-          onClose={() => setSummaryWorkout(null)}
+          onClose={() => {
+            setSummaryWorkout(null);
+            setCurrentTab('dashboard');
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
           onShareToCommunity={(workout, attachedPhotoUrl, photoTag, photoCaption) => {
+            setPreviousTabBeforeShare(currentTab);
             setSummaryWorkout(null);
             setPendingWorkoutToShare({
               workout,
@@ -1314,7 +1468,6 @@ export default function App() {
           onShareToFeed={(attachedPhotoUrl, photoTag, photoCaption) =>
             handleShareToFeed(summaryWorkout, attachedPhotoUrl, photoTag, photoCaption)
           }
-          onOpenSocialShareCard={() => setShareWorkoutModal(summaryWorkout)}
           rewardResult={lastRewardResult}
           userProfile={userProfile}
           onUpdateUserProfile={handleUpdateUserProfile}

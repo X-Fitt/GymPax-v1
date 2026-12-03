@@ -2,6 +2,7 @@ import { WorkoutPlan, MuscleGroup } from '../types';
 import { groundWorkoutPlan } from './exercises';
 
 export const MUSCLE_SHAPE_GROUPS: { id: MuscleGroup; label: string }[] = [
+  { id: 'Full Body', label: 'Full Body' },
   { id: 'Chest', label: 'Chest' },
   { id: 'Back', label: 'Back' },
   { id: 'Shoulders', label: 'Shoulders' },

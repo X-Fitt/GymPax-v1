@@ -13,6 +13,8 @@ interface ExerciseInfoTooltipProps {
   onAddExercise?: () => void;
   isAlreadyAdded?: boolean;
   addLabel?: string;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export const ExerciseInfoTooltip: React.FC<ExerciseInfoTooltipProps> = ({
@@ -23,9 +25,19 @@ export const ExerciseInfoTooltip: React.FC<ExerciseInfoTooltipProps> = ({
   showText = false,
   onAddExercise,
   isAlreadyAdded = false,
-  addLabel
+  addLabel,
+  isOpen: controlledIsOpen,
+  onOpenChange
 }) => {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [internalIsOpen, setInternalIsOpen] = useState<boolean>(false);
+  const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
+  const setIsOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(isOpen) : next;
+    setInternalIsOpen(resolved);
+    if (onOpenChange) {
+      onOpenChange(resolved);
+    }
+  };
   const [activeTab, setActiveTab] = useState<'steps' | 'cues' | 'mistakes'>('steps');
   const popoverRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -89,6 +101,7 @@ export const ExerciseInfoTooltip: React.FC<ExerciseInfoTooltipProps> = ({
         <div
           className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
           onClick={(e) => {
+            e.stopPropagation();
             if (e.target === e.currentTarget) {
               setIsOpen(false);
             }

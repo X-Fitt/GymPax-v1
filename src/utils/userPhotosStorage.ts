@@ -2,12 +2,27 @@ import { UserCommunityPhoto, PhotoTagType, PhotoVisibility } from '../types';
 import { getSeedPhotosForUser } from '../data/userPhysiquePhotos';
 
 export const STORAGE_KEY_COMMUNITY_PHOTOS = 'soma_user_community_photos_v3';
-export const MAX_FREE_PHOTOS = 10;
-export const MAX_PRO_PHOTOS = 50;
-export const MAX_COMMUNITY_PHOTOS = 10; // default for non-subscribers
+export const MAX_FREE_PHOTOS = 3;
+export const MAX_PRO_PHOTOS = Number.POSITIVE_INFINITY;
+export const MAX_COMMUNITY_PHOTOS = 3; // default for free members
+
+function resolveIsProStatus(isPro?: boolean): boolean {
+  if (typeof isPro === 'boolean') return isPro;
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem('aesthetix_subscription');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Boolean(parsed?.isPro);
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
 
 export function getUserPhotoLimit(isPro?: boolean): number {
-  return isPro ? MAX_PRO_PHOTOS : MAX_FREE_PHOTOS;
+  return resolveIsProStatus(isPro) ? MAX_PRO_PHOTOS : MAX_FREE_PHOTOS;
 }
 
 // Curated initial realistic athlete photos so the community feature is immediately populated
@@ -26,7 +41,8 @@ export function getUserPhotos(isPro?: boolean): UserCommunityPhoto[] {
     if (Array.isArray(parsed) && parsed.length > 0) {
       const limit = getUserPhotoLimit(isPro);
       const seedMap = new Map(SEED_PHOTOS.map(s => [s.id, s]));
-      return parsed.slice(0, limit).map((p: any) => {
+      const list = Number.isFinite(limit) ? parsed.slice(0, limit) : parsed;
+      return list.map((p: any) => {
         const seedMatch = seedMap.get(p.id);
         return {
           ...p,
@@ -45,7 +61,7 @@ export function saveUserPhotos(photos: UserCommunityPhoto[], isPro?: boolean): v
   if (typeof window === 'undefined') return;
   try {
     const limit = getUserPhotoLimit(isPro);
-    const clamped = photos.slice(0, limit);
+    const clamped = Number.isFinite(limit) ? photos.slice(0, limit) : photos;
     localStorage.setItem(STORAGE_KEY_COMMUNITY_PHOTOS, JSON.stringify(clamped));
   } catch (err) {
     console.error('Error saving community photos:', err);
@@ -62,15 +78,14 @@ export function addUserPhoto(data: {
   shareToFeed?: boolean;
   isPro?: boolean;
 }): { success: boolean; error?: string; photo?: UserCommunityPhoto; photos: UserCommunityPhoto[] } {
-  const limit = getUserPhotoLimit(data.isPro);
-  const current = getUserPhotos(data.isPro);
+  const proActive = resolveIsProStatus(data.isPro);
+  const limit = getUserPhotoLimit(proActive);
+  const current = getUserPhotos(proActive);
 
-  if (current.length >= limit) {
+  if (Number.isFinite(limit) && current.length >= limit) {
     return {
       success: false,
-      error: data.isPro
-        ? `Pro limit reached (${limit}/${limit} photos). Pro accounts are limited to ${limit} photos maximum. Please delete an older photo first.`
-        : `Limit reached (${limit}/${limit} photos). Non-subscribers can upload only ${limit} photos. Upgrade to Pro for up to ${MAX_PRO_PHOTOS} photos, or delete an older photo.`,
+      error: `Limit reached (${limit}/${limit} photos). Free members can upload up to ${MAX_FREE_PHOTOS} photos. Upgrade to Pro for unlimited photo uploads, or delete an older photo.`,
       photos: current
     };
   }
@@ -98,8 +113,9 @@ export function addUserPhoto(data: {
     shareToFeed: data.shareToFeed || false
   };
 
-  const nextList = [newPhoto, ...updatedCurrent].slice(0, limit);
-  saveUserPhotos(nextList, data.isPro);
+  const combined = [newPhoto, ...updatedCurrent];
+  const nextList = Number.isFinite(limit) ? combined.slice(0, limit) : combined;
+  saveUserPhotos(nextList, proActive);
 
   return {
     success: true,

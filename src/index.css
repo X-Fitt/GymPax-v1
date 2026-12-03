@@ -543,4 +543,10 @@ html.theme-light {
   }
 }
 
+/* Reserve bottom clearance on modal overlays so the persistent BottomNav card never covers modal buttons or features */
+.fixed.inset-0:not([data-surface="dark"]) {
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+
 

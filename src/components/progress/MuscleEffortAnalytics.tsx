@@ -9,12 +9,16 @@ import {
   Sliders,
   Check,
   RotateCcw,
-  Share2
+  Share2,
+  X,
+  Clock
 } from 'lucide-react';
 import { ActiveWorkout, WorkoutPlan, ProgressStageShareData, UserProfile } from '../../types';
 import {
   calculateMuscleEffort,
   adjustPlanForMultipleMuscles,
+  previewCurrentWorkoutMuscleAdjustment,
+  CurrentSessionAdjustmentPreview,
   MuscleArea,
   MuscleEffortData
 } from '../../utils/muscleAnalytics';
@@ -47,6 +51,8 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
   const [timeframe, setTimeframe] = useState<'week' | 'month' | 'year'>('month');
   const [adjustedMessage, setAdjustedMessage] = useState<string | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [pendingAdjustmentPreview, setPendingAdjustmentPreview] =
+    useState<CurrentSessionAdjustmentPreview | null>(null);
 
   // Memoize calculation to prevent recalculations & reference changes on every render
   const { distribution, totalVolume, totalSets, totalExercises, suggestions } = useMemo(() => {
@@ -101,15 +107,48 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
 
   const handleApplyAdjustment = () => {
     if (!activePlan || !onUpdatePlan || selectedMuscles.length === 0) return;
-    const { updatedPlan, exercisesAdded } = adjustPlanForMultipleMuscles(activePlan, selectedMuscles);
-    onUpdatePlan(updatedPlan);
-    const addedSummary = exercisesAdded.slice(0, 3).join(', ');
-    setAdjustedMessage(
-      `Updated "${updatedPlan.title}" with targeted ${selectedMuscles.join(' & ')} exercises (${addedSummary})!`
+    const preview = previewCurrentWorkoutMuscleAdjustment(
+      activePlan,
+      selectedMuscles,
+      workoutHistory.length
     );
+    setPendingAdjustmentPreview(preview);
+  };
+
+  const handleConfirmAdjustment = () => {
+    if (!activePlan || !onUpdatePlan || selectedMuscles.length === 0) return;
+    const { updatedPlan, exercisesAdded, routineName } = adjustPlanForMultipleMuscles(
+      activePlan,
+      selectedMuscles,
+      workoutHistory.length
+    );
+    setPendingAdjustmentPreview(null);
+    onUpdatePlan(updatedPlan);
+    const addedSummary = exercisesAdded.join(', ');
+    setAdjustedMessage(
+      exercisesAdded.length > 0
+        ? `Added ${selectedMuscles.join(' & ')} exercises (${addedSummary}) to all days of ${routineName}.`
+        : `${routineName} already includes these ${selectedMuscles.join(' & ')} exercises.`
+    );
+    const scrollToAnalyticsTop = () => {
+      const topEl = document.getElementById('physique-strength-analytics-top');
+      if (topEl) {
+        topEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.documentElement.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    scrollToAnalyticsTop();
+    requestAnimationFrame(scrollToAnalyticsTop);
+    setTimeout(scrollToAnalyticsTop, 60);
     setTimeout(() => {
       setAdjustedMessage(null);
-    }, 6000);
+    }, 6500);
+  };
+
+  const handleDiscardAdjustment = () => {
+    setPendingAdjustmentPreview(null);
   };
 
   const overallMuscleShareData: ProgressStageShareData = useMemo(() => {
@@ -434,13 +473,13 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
                     type="button"
                     onClick={() => handleToggleMuscle(area)}
                     aria-pressed={isSelected}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between select-none ${
+                    className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 sm:gap-2 select-none ${
                       isSelected
                         ? 'border-amber-400 bg-amber-400/10 text-amber-300 font-semibold shadow-xs ring-1 ring-amber-400/30'
                         : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
                       {/* Checkbox Square */}
                       <span
                         className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] shrink-0 border transition-all ${
@@ -451,20 +490,20 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
                       >
                         ✓
                       </span>
-                      <div className="min-w-0">
-                        <span className="text-xs block truncate leading-tight font-medium text-zinc-100">
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs sm:text-sm block whitespace-normal break-words leading-tight font-bold text-zinc-100">
                           {area}
                         </span>
-                        <span className="text-[10px] font-mono text-zinc-500 block">
+                        <span className="text-[10px] font-mono text-zinc-400 block whitespace-nowrap mt-0.5">
                           {areaData ? `${areaData.percentage}% volume` : ''}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-end gap-0.5 shrink-0 ml-1">
+                    <div className="flex flex-col items-start sm:items-end gap-0.5 shrink-0 pl-6 sm:pl-0 sm:ml-1">
                       {isLagging ? (
                         <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold ${
+                          className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold whitespace-nowrap ${
                             isSelected
                               ? 'bg-amber-400/25 text-amber-300 border border-amber-400/40'
                               : 'bg-zinc-800/80 text-amber-400/70 border border-zinc-700'
@@ -473,7 +512,7 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
                           {isSelected ? 'Lagging ✓' : 'Lagging (Unticked)'}
                         </span>
                       ) : isSelected ? (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded font-mono text-zinc-400 bg-zinc-800/70 border border-zinc-700">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded font-mono text-zinc-400 bg-zinc-800/70 border border-zinc-700 whitespace-nowrap">
                           Selected
                         </span>
                       ) : null}
@@ -488,8 +527,8 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
               <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <span className="text-[10px] text-zinc-400">
                   {selectedMuscles.length === 0
-                    ? 'Select at least 1 muscle group to calibrate your program'
-                    : `Will inject targeted exercises for ${selectedMuscles.join(', ')}.`}
+                    ? 'Select muscles to add to your current program.'
+                    : `Adds ${selectedMuscles.join(', ')} exercises to your current program.`}
                 </span>
 
                 <button
@@ -506,7 +545,7 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
                   <span>
                     {selectedMuscles.length === 0
                       ? 'Select Muscles to Add'
-                      : `Adjust Program: Add ${selectedMuscles.join(' & ')} Exercises`}
+                      : `Adjust Program: Add ${selectedMuscles.join(' & ')}`}
                   </span>
                 </button>
               </div>
@@ -514,6 +553,149 @@ export const MuscleEffortAnalytics: React.FC<MuscleEffortAnalyticsProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Confirmation Popup Modal: Accept or Discard Adding Exercises to Current Program */}
+      {pendingAdjustmentPreview && (
+        <div
+          onClick={handleDiscardAdjustment}
+          className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm animate-in fade-in"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-md bg-zinc-900 border border-amber-400/40 rounded-2xl shadow-2xl p-4 sm:p-5 space-y-4 text-zinc-100 max-h-[90vh] overflow-y-auto"
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+                  <Dumbbell className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold block">
+                    Program Recommendation
+                  </span>
+                  <h3 className="font-bold text-sm sm:text-base text-zinc-100 leading-snug">
+                    Add {selectedMuscles.join(' & ')} to Current Program?
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleDiscardAdjustment}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer shrink-0"
+                aria-label="Close popup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Informational Notice */}
+            <div className="p-3 rounded-xl bg-zinc-950/90 border border-zinc-800 space-y-2 text-xs">
+              <p className="text-zinc-200 leading-relaxed">
+                The exercises listed below will be added to your current workout program (<strong className="text-zinc-100">{pendingAdjustmentPreview.routineName}</strong>) to give extra focus to your <strong className="text-amber-400">{selectedMuscles.join(', ')}</strong> across your training days.
+              </p>
+            </div>
+
+            {/* Program Duration & Exercise Count Summary */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800">
+                <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                  Current Program
+                </span>
+                <span className="font-bold text-zinc-200 block mt-0.5 truncate">
+                  {pendingAdjustmentPreview.routineName}
+                </span>
+                <span className="text-[11px] font-mono text-zinc-400">
+                  {activePlan?.routines?.length || 1} days · ~{pendingAdjustmentPreview.existingEstimatedMinutes}m / day
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30">
+                <span className="text-[10px] font-mono uppercase text-amber-400 font-bold flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  <span>Updated Program</span>
+                </span>
+                <span className="font-bold text-zinc-100 block mt-0.5">
+                  ~{pendingAdjustmentPreview.projectedEstimatedMinutes} mins / day
+                </span>
+                <span className="text-[11px] font-mono text-amber-300">
+                  {pendingAdjustmentPreview.projectedExercisesCount} exercises · {pendingAdjustmentPreview.projectedTotalSets} sets
+                </span>
+              </div>
+            </div>
+
+            {/* List of Exercises to Be Added to Current Program */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-mono uppercase font-bold text-zinc-300">
+                  Exercises to Add ({pendingAdjustmentPreview.proposedExercises.length})
+                </span>
+                <span className="text-[10px] font-mono text-emerald-400">
+                  All Program Days
+                </span>
+              </div>
+
+              {pendingAdjustmentPreview.proposedExercises.length === 0 ? (
+                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-400">
+                  Your current program already includes all recommended exercises for{' '}
+                  {selectedMuscles.join(', ')}.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-800/80 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden">
+                  {pendingAdjustmentPreview.proposedExercises.map((ex, idx) => (
+                    <div
+                      key={ex.exerciseId}
+                      className="p-3 flex items-center justify-between gap-2.5 text-xs"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="w-5 h-5 rounded-md bg-amber-400/15 border border-amber-400/30 text-amber-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                          +{idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="font-bold text-zinc-100 block leading-snug">
+                            {ex.name}
+                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold">
+                              {ex.muscleArea}
+                            </span>
+                            <span className="text-[11px] font-mono text-zinc-400">
+                              {ex.defaultSets} sets × {ex.targetReps} reps
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                        ~{ex.estimatedMinutes}m
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Accept or Discard Action Buttons */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={handleDiscardAdjustment}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-750 text-zinc-200 font-semibold text-xs transition-colors cursor-pointer"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAdjustment}
+                disabled={pendingAdjustmentPreview.proposedExercises.length === 0}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/20"
+              >
+                <Check className="w-4 h-4 stroke-[2.5]" />
+                <span>Accept & Update Program</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Share Progress Stage Fallback Modal */}
       <ShareProgressStageModal

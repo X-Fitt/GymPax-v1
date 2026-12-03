@@ -46,6 +46,7 @@ import {
   CustomWorkoutProgram
 } from '../../types';
 import { MuscleCategoryMenu } from './MuscleCategoryMenu';
+import { OptimizedExerciseVideo } from '../common/OptimizedExerciseVideo';
 import { adaptRoutineForEnvironment } from '../../data/equipmentEnvironments';
 import { findExerciseDefinition, resolveCatalogExercise } from '../../data/exercises';
 import {
@@ -55,6 +56,7 @@ import {
   saveCustomWorkoutProgram,
   deleteCustomWorkoutProgram,
   renameCustomWorkoutProgram,
+  getCurrentPlanRoutineIndex,
   MAX_FREE_CUSTOM_EXERCISES,
   MAX_FREE_CUSTOM_WORKOUTS
 } from '../../utils/storage';
@@ -168,8 +170,18 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
     const handleCustomExercisesSync = () => {
       setCustomExercises(getCustomExercises());
     };
+    const handleNavTab = () => {
+      setShowCustomBuilderModal(false);
+      setShowCustomWorkoutsModal(false);
+      setShowToolsMenu(false);
+      setProgramToShare(null);
+    };
     window.addEventListener('gympax:exercises-updated', handleCustomExercisesSync);
-    return () => window.removeEventListener('gympax:exercises-updated', handleCustomExercisesSync);
+    window.addEventListener('gympax:navigate-tab', handleNavTab);
+    return () => {
+      window.removeEventListener('gympax:exercises-updated', handleCustomExercisesSync);
+      window.removeEventListener('gympax:navigate-tab', handleNavTab);
+    };
   }, []);
 
   // Custom Workout Sessions State (Multiple custom workout programs)
@@ -205,7 +217,7 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
     setSelectedLaunchedRoutine(null);
     setExcludedRoutineExerciseIds([]);
     setOrderedTodayExerciseIds(null);
-  }, [activePlan.id]);
+  }, [activePlan.id, activePlan.routines]);
 
   useEffect(() => {
     const handleCustomWorkoutsSync = () => {
@@ -340,8 +352,8 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
     };
   }, [showToolsMenu]);
 
-  // Suggest next routine from active plan based on history and adapt to current equipment environment
-  const routineIndex = workoutHistory.length % (activePlan.routines.length || 1);
+  // Suggest next routine from active plan starting at Day 1 by default when a plan is chosen
+  const routineIndex = getCurrentPlanRoutineIndex(activePlan);
   const rawRoutine = activePlan.routines[routineIndex] || activePlan.routines[0];
   const adaptedBaseRoutine = selectedLaunchedRoutine || adaptRoutineForEnvironment(rawRoutine, currentEnvironment);
 
@@ -350,10 +362,13 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
   const [showWearableInfoModal, setShowWearableInfoModal] = useState<boolean>(false);
   const [openedFromStartWorkout, setOpenedFromStartWorkout] = useState<boolean>(false);
 
+  // Stage 2 feature gate: disable wearable recommendations during Stage 1
+  const ENABLE_STAGE_2_FITNESS_TRACKERS = false;
+
   const wearableRec = React.useMemo(() => {
-    if (!primaryDevice) return null;
+    if (!ENABLE_STAGE_2_FITNESS_TRACKERS || !primaryDevice) return null;
     return generateWearableRecommendation(primaryDevice, rawRoutine.dayName);
-  }, [primaryDevice, rawRoutine.dayName]);
+  }, [primaryDevice, rawRoutine.dayName, ENABLE_STAGE_2_FITNESS_TRACKERS]);
 
   const baseTodayExercises = adaptedBaseRoutine.exercises.filter(
     ex => !excludedRoutineExerciseIds.includes(ex.exerciseId)
@@ -619,17 +634,20 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
                   <span>Exercise Cues & Library</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowToolsMenu(false);
-                    onOpenTrackerModal();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-colors cursor-pointer"
-                >
-                  <Watch className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Wearables & Heart Rate</span>
-                </button>
+                {/* Stage 2 feature: Wearables & Heart Rate hidden in Stage 1 */}
+                {ENABLE_STAGE_2_FITNESS_TRACKERS && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowToolsMenu(false);
+                      onOpenTrackerModal();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-colors cursor-pointer"
+                  >
+                    <Watch className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Wearables & Heart Rate</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -780,12 +798,8 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
                           className="relative w-12 h-10 sm:w-14 sm:h-11 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-750/90 shrink-0 shadow-xs flex items-center justify-center group/vid cursor-pointer"
                           title="Click to view full video"
                         >
-                          <video
+                          <OptimizedExerciseVideo
                             src={videoSrc}
-                            autoPlay
-                            loop
-                            muted
-                            playsInline
                             className="w-full h-full object-cover object-center filter brightness-[0.90] contrast-[1.08] transition-transform duration-300 group-hover/vid:scale-105"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />
@@ -1212,12 +1226,8 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
                             className="relative w-12 h-10 sm:w-14 sm:h-11 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-750/90 shrink-0 shadow-xs flex items-center justify-center group/vid cursor-pointer"
                             title="Click to view full video"
                           >
-                            <video
+                            <OptimizedExerciseVideo
                               src={videoSrc}
-                              autoPlay
-                              loop
-                              muted
-                              playsInline
                               className="w-full h-full object-cover object-center filter brightness-[0.90] contrast-[1.08] transition-transform duration-300 group-hover/vid:scale-105"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />
@@ -1869,12 +1879,8 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
                         className="relative rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-750/90 w-full min-h-[250px] sm:min-h-[300px] h-60 sm:h-72 aspect-[4/3] sm:aspect-[16/10] shadow-md flex items-center justify-center group/card cursor-pointer"
                         title="Click to view full screen"
                       >
-                        <video
+                        <OptimizedExerciseVideo
                           src={videoSrc}
-                          autoPlay
-                          loop
-                          muted
-                          playsInline
                           className="w-full h-full max-h-full max-w-full object-contain object-center filter brightness-[0.92] contrast-[1.08] transition-transform duration-300 group-hover/card:scale-[1.01]"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25 pointer-events-none" />
@@ -2193,13 +2199,10 @@ export const WorkoutHubView: React.FC<WorkoutHubViewProps> = ({
             </div>
 
             <div className="flex-1 w-full min-h-0 relative flex items-center justify-center bg-black overflow-hidden p-2 sm:p-4">
-              <video
+              <OptimizedExerciseVideo
                 src={selectedInspectVideo.videoSrc}
-                autoPlay
-                loop
-                muted
-                playsInline
                 controls
+                priority
                 className="w-full h-full max-h-full max-w-full object-contain object-center filter brightness-[0.94] contrast-[1.06]"
               />
             </div>

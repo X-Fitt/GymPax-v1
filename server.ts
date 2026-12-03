@@ -1,14 +1,26 @@
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+let cachedGenAIModule: typeof import('@google/genai') | null = null;
+async function getGoogleGenAI() {
+  if (!cachedGenAIModule) {
+    cachedGenAIModule = await import('@google/genai');
+  }
+  return cachedGenAIModule.GoogleGenAI;
+}
+
 async function startServer() {
   const app = express();
   const PORT = parseInt(process.env.PORT || '3000', 10);
+
+  // Start listening immediately so the dev server port is ready without waiting for Vite bundle initialization
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[GymPax] Dev server listening on http://0.0.0.0:${PORT}`);
+  });
 
   // Parse JSON payloads up to 30mb for image uploads and base64 strings
   app.use(express.json({ limit: '30mb' }));
@@ -44,6 +56,7 @@ async function startServer() {
         });
       }
 
+      const GoogleGenAI = await getGoogleGenAI();
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
@@ -186,6 +199,7 @@ If the image is NOT allowed:
       ];
 
       if (apiKey) {
+        const GoogleGenAI = await getGoogleGenAI();
         const ai = new GoogleGenAI({
           apiKey,
           httpOptions: {
@@ -364,6 +378,11 @@ Respond in valid JSON:
     }
   });
 
+  // Serve /assets from public/assets, root assets, or src/assets with caching for low-bandwidth media loops
+  app.use('/assets', express.static(path.resolve(__dirname, 'public', 'assets'), { maxAge: '7d' }));
+  app.use('/assets', express.static(path.resolve(__dirname, 'assets'), { maxAge: '7d' }));
+  app.use('/assets', express.static(path.resolve(__dirname, 'src', 'assets'), { maxAge: '7d' }));
+
   // Serve static assets in production, or mount Vite dev server middlewares
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.resolve(__dirname, 'dist')));
@@ -371,17 +390,23 @@ Respond in valid JSON:
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   } else {
-    const { createServer } = await import('vite');
-    const vite = await createServer({
-      server: { middlewareMode: true },
-      appType: 'spa'
-    });
-    app.use(vite.middlewares);
-  }
+    const viteReadyPromise = (async () => {
+      const { createServer } = await import('vite');
+      return createServer({
+        server: { middlewareMode: true, hmr: process.env.DISABLE_HMR !== 'true' },
+        appType: 'spa'
+      });
+    })();
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[GymPax] Dev server listening on http://0.0.0.0:${PORT}`);
-  });
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await viteReadyPromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
 }
 
 startServer();

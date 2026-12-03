@@ -12,6 +12,8 @@ interface ReplaceWorkoutPlanWarningModalProps {
   newPlan: WorkoutPlan | null;
   onAccept: () => void;
   onDecline: () => void;
+  acceptLabel?: string;
+  declineLabel?: string;
 }
 
 export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningModalProps> = ({
@@ -19,12 +21,14 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
   currentPlan,
   newPlan,
   onAccept,
-  onDecline
+  onDecline,
+  acceptLabel = 'Accept & Continue',
+  declineLabel = 'Discard'
 }) => {
   if (!isOpen || !newPlan) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in font-sans">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in font-sans">
       <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[88vh] overflow-hidden text-zinc-100">
         {/* Pinned Header (Never cut off) */}
         <div className="shrink-0 px-5 py-4 border-b border-zinc-800 bg-zinc-900 flex items-center justify-between">
@@ -34,10 +38,10 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-bold text-zinc-100 truncate">
-                Replace Workout Program?
+                Replace Current Workout Plan?
               </h3>
               <p className="text-[11px] text-zinc-400 truncate">
-                Adjust active schedule in Workout tab
+                Confirm new workout plan activation
               </p>
             </div>
           </div>
@@ -46,7 +50,7 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
             type="button"
             onClick={onDecline}
             className="p-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0 ml-2"
-            aria-label="Decline and close"
+            aria-label="Discard and close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -59,10 +63,10 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="text-xs font-bold text-amber-300 leading-snug">
-                The current Workout will be lost and the new plan will be added to the workout.
+                Your current workout plan will be discarded and the new plan will be added.
               </p>
               <p className="text-[11px] text-zinc-300/90 leading-relaxed">
-                Any ongoing session or draft workout will be cleared and replaced with this plan's schedule.
+                Any ongoing session or draft workout will be cleared and replaced with this new plan's schedule starting at Day 1.
               </p>
             </div>
           </div>
@@ -73,7 +77,7 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
               {/* Current Workout Plan */}
               <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-850 space-y-1 min-w-0">
                 <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500 font-bold block truncate">
-                  Current Program
+                  Current Plan (Discard)
                 </span>
                 <h4 className="text-xs font-bold text-zinc-300 truncate" title={currentPlan.title}>
                   {currentPlan.title}
@@ -86,7 +90,7 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
               {/* New Workout Plan */}
               <div className="p-3 rounded-xl bg-amber-400/5 border border-amber-400/25 space-y-1 min-w-0">
                 <span className="text-[9px] font-mono uppercase tracking-wider text-amber-400/90 font-bold block truncate">
-                  Incoming Plan
+                  New Plan (Add)
                 </span>
                 <h4 className="text-xs font-bold text-amber-300 truncate" title={newPlan.title}>
                   {newPlan.title}
@@ -101,23 +105,23 @@ export const ReplaceWorkoutPlanWarningModal: React.FC<ReplaceWorkoutPlanWarningM
 
         {/* Pinned Action Buttons Footer (Never cut off) */}
         <div className="shrink-0 px-5 py-3.5 border-t border-zinc-800 bg-zinc-900/95 flex items-center gap-2">
-          {/* Decline Button */}
+          {/* Discard Button */}
           <button
             type="button"
             onClick={onDecline}
             className="flex-1 py-2.5 px-3 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 text-zinc-300 hover:text-white font-semibold text-xs transition-colors cursor-pointer border border-zinc-750 text-center"
           >
-            Decline (Keep Current)
+            {declineLabel}
           </button>
 
-          {/* Accept Button */}
+          {/* Accept & Continue Button */}
           <button
             type="button"
             onClick={onAccept}
             className="flex-1 py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-98 cursor-pointer shadow-sm text-center"
           >
             <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Accept & Add</span>
+            <span>{acceptLabel}</span>
           </button>
         </div>
       </div>
